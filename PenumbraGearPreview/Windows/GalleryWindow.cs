@@ -1,0 +1,648 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.Textures.TextureWraps;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Windowing;
+using PenumbraGearPreview.Gallery;
+using PenumbraGearPreview.Ipc;
+using PenumbraGearPreview.Preview;
+
+namespace PenumbraGearPreview.Windows;
+
+/// <summary>
+/// Browse every gear mod by slot, with the pictures taken while previewing. Click a card to preview it live.
+/// Badges say when a mod is off, overridden in game by another mod, starred in Glamourer, or when its picture is out of date.
+/// </summary>
+internal sealed class GalleryWindow : Window
+{
+    private enum SortOrder
+    {
+        ModName,
+        ItemName,
+        NewestPicture,
+    }
+
+    private static readonly Vector4 Dim     = new(0.65f, 0.65f, 0.65f, 1f);
+    private static readonly Vector4 Warn    = new(0.98f, 0.62f, 0.25f, 1f);
+    private static readonly Vector4 Caution = new(0.95f, 0.85f, 0.35f, 1f);
+    private static readonly Vector4 Good    = new(0.55f, 0.85f, 0.55f, 1f);
+    private static readonly Vector4 Gold    = new(1.00f, 0.82f, 0.25f, 1f);
+
+    private const uint CardBack      = 0xFF2A2522;
+    private const uint CardBackHover = 0xFF3C3530;
+    private const uint PictureBack   = 0xFF1C1816;
+
+    /// <summary> Part of the full-body picture each slot zooms to: (vertical centre, height), as fractions of the picture height. </summary>
+    private static readonly Dictionary<GearSlot, (float Center, float Height)> Zones = new()
+    {
+        [GearSlot.Head]   = (0.17f, 0.26f),
+        [GearSlot.Ears]   = (0.17f, 0.20f),
+        [GearSlot.Neck]   = (0.24f, 0.22f),
+        [GearSlot.Body]   = (0.41f, 0.44f),
+        [GearSlot.Hands]  = (0.52f, 0.36f),
+        [GearSlot.Wrists] = (0.52f, 0.32f),
+        [GearSlot.Finger] = (0.55f, 0.28f),
+        [GearSlot.Legs]   = (0.64f, 0.56f),
+        [GearSlot.Feet]   = (0.84f, 0.36f),
+    };
+
+    private static readonly GearSlot[] SlotOrder =
+    [
+        GearSlot.Head, GearSlot.Body, GearSlot.Hands, GearSlot.Legs, GearSlot.Feet,
+        GearSlot.Ears, GearSlot.Neck, GearSlot.Wrists, GearSlot.Finger, GearSlot.MainHand, GearSlot.OffHand,
+    ];
+
+    private readonly GalleryCatalog    gallery;
+    private readonly GalleryCapture    capture;
+    private readonly GalleryStore      store;
+    private readonly PreviewController controller;
+    private readonly PenumbraIpc       ipc;
+    private readonly Configuration     config;
+    private readonly Action            showPreview;
+
+    private string    search = string.Empty;
+    private GearSlot? tab;
+    private SortOrder sort = SortOrder.ModName;
+
+    private List<GalleryCard> view = [];
+    private string            viewKey = string.Empty;
+
+    /// <summary> Where the window was last drawn, in screen pixels (for the self-test's snapshots). </summary>
+    internal static (Vector2 Pos, Vector2 Size) LastWindowRect;
+
+    /// <summary> For the self-test: switch tab (null = whole mods) and search. </summary>
+    internal void SetView(GearSlot? slot, string text)
+    {
+        tab    = slot;
+        search = text;
+        tabRequested = true;
+    }
+
+    private bool tabRequested;
+
+    public GalleryWindow(GalleryCatalog gallery, GalleryCapture capture, GalleryStore store, PreviewController controller, PenumbraIpc ipc,
+        Configuration config, Action showPreview)
+        : base("Gear Gallery###GearPreviewGallery")
+    {
+        this.gallery     = gallery;
+        this.capture     = capture;
+        this.store       = store;
+        this.controller  = controller;
+        this.ipc         = ipc;
+        this.config      = config;
+        this.showPreview = showPreview;
+
+        Size          = new Vector2(980, 720);
+        SizeCondition = ImGuiCond.FirstUseEver;
+        SizeConstraints = new WindowSizeConstraints
+        {
+            MinimumSize = new Vector2(420, 320),
+            MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
+        };
+    }
+
+    public override void OnOpen()
+        => gallery.Refresh(forceSettings: true);
+
+    public override void Draw()
+    {
+        LastWindowRect = (ImGui.GetWindowPos(), ImGui.GetWindowSize());
+        if (!ipc.Available)
+        {
+            ImGui.TextColored(Dim, "Penumbra is not loaded.");
+            return;
+        }
+
+        gallery.Refresh();
+        DrawToolbar();
+        DrawTabs();
+        UpdateView();
+        DrawPictureBar();
+        DrawGrid();
+    }
+
+    // ---- Top ----
+
+    private void DrawToolbar()
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        ImGui.SetNextItemWidth(220 * scale);
+        ImGui.InputTextWithHint("##search", "Search mods and items", ref search, 128);
+
+        ImGui.SameLine();
+        var favorites = config.GalleryFavoritesOnly;
+        if (ImGui.Checkbox("Favorites", ref favorites))
+        {
+            config.GalleryFavoritesOnly = favorites;
+            config.Save();
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Only items you starred as favorites in Glamourer.");
+
+        ImGui.SameLine();
+        var enabledOnly = config.GalleryEnabledOnly;
+        if (ImGui.Checkbox("Enabled mods", ref enabledOnly))
+        {
+            config.GalleryEnabledOnly = enabledOnly;
+            config.Save();
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip($"Only mods that are on in {(gallery.CollectionName.Length > 0 ? gallery.CollectionName : "your collection")}.");
+
+        ImGui.SameLine();
+        var withPictures = config.GalleryWithPicturesOnly;
+        if (ImGui.Checkbox("With pictures", ref withPictures))
+        {
+            config.GalleryWithPicturesOnly = withPictures;
+            config.Save();
+        }
+
+        ImGui.SameLine();
+        var zoom = config.GalleryZoomToSlot;
+        if (ImGui.Checkbox("Zoom to slot", ref zoom))
+        {
+            config.GalleryZoomToSlot = zoom;
+            config.Save();
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("In a slot's tab, show the part of the picture where that slot is, instead of the whole character.");
+
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(120 * scale);
+        if (ImGui.BeginCombo("##sort", sort switch
+            {
+                SortOrder.ItemName      => "Item name",
+                SortOrder.NewestPicture => "Newest picture",
+                _                       => "Mod name",
+            }))
+        {
+            if (ImGui.Selectable("Mod name", sort == SortOrder.ModName))
+                sort = SortOrder.ModName;
+            if (ImGui.Selectable("Item name", sort == SortOrder.ItemName))
+                sort = SortOrder.ItemName;
+            if (ImGui.Selectable("Newest picture", sort == SortOrder.NewestPicture))
+                sort = SortOrder.NewestPicture;
+            ImGui.EndCombo();
+        }
+
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(110 * scale);
+        var width = config.GalleryCardWidth;
+        if (ImGui.SliderFloat("##size", ref width, 90, 320, "Size %.0f"))
+        {
+            config.GalleryCardWidth = width;
+            config.Save();
+        }
+    }
+
+    private void DrawTabs()
+    {
+        if (!ImGui.BeginTabBar("##slots"))
+            return;
+
+        var flags = tabRequested && tab == null ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+        if (ImGui.BeginTabItem($"Whole mods ({gallery.ModCards.Count})###tabMods", flags))
+        {
+            if (!tabRequested)
+                tab = null;
+            ImGui.EndTabItem();
+        }
+
+        foreach (var slot in SlotOrder)
+        {
+            if (!gallery.SlotCards.TryGetValue(slot, out var cards) || cards.Count == 0)
+                continue;
+
+            flags = tabRequested && tab == slot ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+            if (ImGui.BeginTabItem($"{SlotName(slot)} ({cards.Count})###tab{slot}", flags))
+            {
+                if (!tabRequested)
+                    tab = slot;
+                ImGui.EndTabItem();
+            }
+        }
+
+        tabRequested = false;
+        ImGui.EndTabBar();
+    }
+
+    /// <summary> The cards to show: the tab's, filtered and sorted. Rebuilt only when something it depends on changed. </summary>
+    private void UpdateView()
+    {
+        var key = $"{tab}|{search}|{config.GalleryFavoritesOnly}|{config.GalleryEnabledOnly}|{config.GalleryWithPicturesOnly}|{sort}|{gallery.Version}";
+        if (key == viewKey)
+            return;
+
+        viewKey = key;
+        IEnumerable<GalleryCard> cards = tab is { } slot
+            ? gallery.SlotCards.GetValueOrDefault(slot) ?? []
+            : gallery.ModCards;
+
+        var text = search.Trim().ToLowerInvariant();
+        if (text.Length > 0)
+            cards = cards.Where(c => c.SearchText.Contains(text, StringComparison.Ordinal));
+        if (config.GalleryFavoritesOnly)
+            cards = cards.Where(c => c.Favorite);
+        if (config.GalleryEnabledOnly)
+            cards = cards.Where(c => gallery.StandingOf(c).Enabled);
+        if (config.GalleryWithPicturesOnly)
+            cards = cards.Where(c => c.Shot != null);
+
+        view = sort switch
+        {
+            SortOrder.ItemName => cards.OrderBy(c => c.Main.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(c => c.ModName, StringComparer.OrdinalIgnoreCase).ToList(),
+            SortOrder.NewestPicture => cards.OrderByDescending(c => c.Shot?.TakenUtc ?? DateTime.MinValue)
+                .ThenBy(c => c.ModName, StringComparer.OrdinalIgnoreCase).ToList(),
+            _ => cards.OrderBy(c => c.ModName, StringComparer.OrdinalIgnoreCase).ToList(),
+        };
+    }
+
+    /// <summary> Picture counts and the "take missing pictures" controls, or the progress while that runs. </summary>
+    private void DrawPictureBar()
+    {
+        if (capture.Scanning)
+        {
+            var fraction = capture.ScanTotal == 0 ? 0f : capture.ScanDone / (float)capture.ScanTotal;
+            var label    = $"{capture.ScanDone} / {capture.ScanTotal}{(capture.ScanCurrentName is { } name ? $"  {name}" : "")}";
+            var buttons  = ImGui.CalcTextSize("Resume").X + ImGui.CalcTextSize("Stop").X + ImGui.GetStyle().FramePadding.X * 4
+              + ImGui.GetStyle().ItemSpacing.X * 2;
+            ImGui.ProgressBar(fraction, new Vector2(ImGui.GetContentRegionAvail().X - buttons, 0), label);
+            ImGui.SameLine();
+            if (ImGui.Button(capture.ScanPaused ? "Resume" : "Pause"))
+                capture.PauseScan(!capture.ScanPaused);
+            ImGui.SameLine();
+            if (ImGui.Button("Stop"))
+                capture.StopScan();
+
+            if (capture.ScanMessage.Length > 0)
+                ImGui.TextColored(capture.ScanPaused ? Caution : Dim, capture.ScanMessage);
+            else
+                ImGui.TextColored(Dim, $"{capture.ScanTaken} taken, {capture.ScanFailed} skipped. Hovering in Penumbra is paused until this is done.");
+            return;
+        }
+
+        var withoutPicture = view.Where(c => store.ShotsFor(c.Directory).Count == 0).Select(c => (c.Directory, c.ModName))
+            .DistinctBy(m => m.Directory, StringComparer.OrdinalIgnoreCase).ToList();
+        var missing = withoutPicture.Where(m => capture.SkipReason(m.Directory) == null).ToList();
+        var skipped = withoutPicture.Count - missing.Count;
+        ImGui.BeginDisabled(missing.Count == 0);
+        if (ImGui.Button($"Take missing pictures ({missing.Count})"))
+            capture.StartScan(missing);
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip("Preview each listed mod that has no picture yet, one after another, and take its picture (a second or two each).\n"
+              + "Uses the Try On window; hovering in Penumbra is paused until it is done. You can pause or stop it any time."
+              + (skipped > 0
+                    ? $"\n\nLeaves out {skipped} mod{(skipped == 1 ? "" : "s")} that couldn't be pictured earlier (hover their cards to see why).\n"
+                  + "Right-click one and take a new picture to try it again."
+                    : ""));
+
+        ImGui.SameLine();
+        ImGui.TextColored(Dim, $"{view.Count} shown | {store.Count} pictures of {store.ModCount} mods"
+          + $"{(gallery.CollectionName.Length > 0 ? $" | standing in {gallery.CollectionName}" : "")}");
+        if (capture.ScanMessage.Length > 0)
+        {
+            ImGui.SameLine();
+            ImGui.TextColored(Dim, $"| {capture.ScanMessage}");
+        }
+    }
+
+    // ---- Cards ----
+
+    private void DrawGrid()
+    {
+        using var child = ImRaiiChild("##grid");
+        if (!child)
+            return;
+
+        if (view.Count == 0)
+        {
+            ImGui.TextColored(Dim, gallery.ModCards.Count == 0
+                ? "No gear mods found. Is Penumbra loaded?"
+                : "Nothing matches. Try another tab or turn a filter off.");
+            return;
+        }
+
+        var scale     = ImGuiHelpers.GlobalScale;
+        var spacing   = ImGui.GetStyle().ItemSpacing.X;
+        var cardW     = MathF.Round(config.GalleryCardWidth * scale);
+        var pictureH  = MathF.Round(cardW * 4 / 3);
+        var cardH     = pictureH + ImGui.GetTextLineHeight() * 2 + 10 * scale;
+        var columns   = Math.Max(1, (int)((ImGui.GetContentRegionAvail().X + spacing) / (cardW + spacing)));
+        var rows      = (view.Count + columns - 1) / columns;
+        var rowH      = cardH + spacing;
+        var start     = ImGui.GetCursorStartPos();
+        var scrollY   = ImGui.GetScrollY();
+        var firstRow  = Math.Max(0, (int)(scrollY / rowH) - 1);
+        var lastRow   = Math.Min(rows - 1, (int)((scrollY + ImGui.GetWindowHeight()) / rowH) + 1);
+
+        for (var row = firstRow; row <= lastRow; ++row)
+        {
+            for (var col = 0; col < columns; ++col)
+            {
+                var index = row * columns + col;
+                if (index >= view.Count)
+                    break;
+
+                ImGui.SetCursorPos(start + new Vector2(col * (cardW + spacing), row * rowH));
+                DrawCard(view[index], cardW, pictureH, cardH);
+            }
+        }
+
+        // Make the scroll area as tall as every row, drawn or not.
+        ImGui.SetCursorPos(start + new Vector2(0, rows * rowH));
+        ImGui.Dummy(new Vector2(1, 1));
+    }
+
+    private void DrawCard(GalleryCard card, float cardW, float pictureH, float cardH)
+    {
+        var scale    = ImGuiHelpers.GlobalScale;
+        var pos      = ImGui.GetCursorScreenPos();
+        var drawList = ImGui.GetWindowDrawList();
+        // IDs from the card itself, not its place in the list: the list can be rebuilt while its menu is open.
+        using var id = new IdScope($"{card.Directory}|{card.Slot}|{card.Main.ItemId}");
+        ImGui.InvisibleButton("##card", new Vector2(cardW, cardH));
+        var hovered = ImGui.IsItemHovered();
+        if (ImGui.IsItemClicked(ImGuiMouseButton.Left))
+            Preview(card);
+        DrawContextMenu(card);
+
+        drawList.AddRectFilled(pos, pos + new Vector2(cardW, cardH), hovered ? CardBackHover : CardBack, 6 * scale);
+
+        // Picture.
+        var picMin = pos;
+        var picMax = pos + new Vector2(cardW, pictureH);
+        drawList.AddRectFilled(picMin, picMax, PictureBack, 6 * scale, ImDrawFlags.RoundCornersTop);
+        IDalamudTextureWrap? wrap = null;
+        if (card.Shot is { } shot
+         && Plugin.Textures.GetFromFileAbsolute(store.PathOf(shot)).TryGetWrap(out var loaded, out _) && loaded != null)
+        {
+            wrap = loaded;
+            var zoom = config.GalleryZoomToSlot && card.Slot is { } slot && Zones.ContainsKey(slot);
+            var (min, max, uv0, uv1) = Place(card.Slot, zoom, picMin, picMax, loaded.Width, loaded.Height);
+            drawList.AddImageRounded(loaded.Handle, min, max, uv0, uv1, 0xFFFFFFFF, 6 * scale, ImDrawFlags.RoundCornersTop);
+        }
+        else
+        {
+            var text = card.Shot != null                      ? "Loading..."
+                : capture.SkipReason(card.Directory) != null ? "Couldn't be pictured"
+                                                               : "No picture yet";
+            var size = ImGui.CalcTextSize(text);
+            drawList.AddText((picMin + picMax - size) / 2, 0xFF8A8A8A, text);
+        }
+
+        // Badges.
+        var standing = gallery.StandingOf(card);
+        var outdated = gallery.OutdatedReason(card, standing);
+        var corner   = picMin + new Vector2(5, 5) * scale;
+        if (card.Favorite)
+            Badge(drawList, ref corner, FontAwesomeIcon.Star, Gold, true);
+
+        corner = new Vector2(picMax.X - 5 * scale, picMin.Y + 5 * scale);
+        if (standing.Known && !standing.Enabled)
+            TextBadge(drawList, ref corner, "OFF", Dim);
+        else if (standing.OverriddenBy.Count > 0)
+            Badge(drawList, ref corner, FontAwesomeIcon.ExclamationTriangle, Warn, false);
+        else if (standing.Ties.Count > 0)
+            Badge(drawList, ref corner, FontAwesomeIcon.ExclamationTriangle, Caution, false);
+        if (outdated != null)
+            Badge(drawList, ref corner, FontAwesomeIcon.SyncAlt, Caution, false);
+        if (card.Shot is { MixedWith.Count: > 0 })
+            Badge(drawList, ref corner, FontAwesomeIcon.Clone, Caution, false);
+
+        // Names.
+        var textX    = pos.X + 6 * scale;
+        var textW    = cardW - 12 * scale;
+        var line1    = card.Slot != null ? card.Main.Name + (card.Items.Count > 1 ? $" +{card.Items.Count - 1}" : "") : card.ModName;
+        var line2    = card.Slot != null ? card.ModName : SlotSummary(card.Gear);
+        var lineY    = pos.Y + pictureH + 4 * scale;
+        drawList.AddText(new Vector2(textX, lineY), standing.Known && !standing.Enabled ? 0xFFB0B0B0 : 0xFFFFFFFF, Ellipsize(line1, textW));
+        drawList.AddText(new Vector2(textX, lineY + ImGui.GetTextLineHeight()), 0xFF9A9A9A, Ellipsize(line2, textW));
+
+        if (hovered)
+            DrawTooltip(card, standing, outdated, wrap);
+    }
+
+    /// <summary> Where to draw a picture in the box, and which part of it: the slot's zone, or the whole picture fitted in. </summary>
+    private static (Vector2 Min, Vector2 Max, Vector2 Uv0, Vector2 Uv1) Place(GearSlot? slot, bool zoom, Vector2 boxMin, Vector2 boxMax,
+        int width, int height)
+    {
+        var box = boxMax - boxMin;
+        if (!zoom || slot is not { } s || !Zones.TryGetValue(s, out var zone) || width <= 0 || height <= 0)
+        {
+            // Whole picture, fitted inside the box.
+            var aspect = width / (float)Math.Max(height, 1);
+            var size   = box.X / box.Y > aspect ? new Vector2(box.Y * aspect, box.Y) : new Vector2(box.X, box.X / aspect);
+            var min    = boxMin + (box - size) / 2;
+            return (min, min + size, Vector2.Zero, Vector2.One);
+        }
+
+        // The slot's zone, cut to the box's shape.
+        var cropH = zone.Height * height;
+        var cropW = cropH * box.X / box.Y;
+        if (cropW > width)
+        {
+            cropW = width;
+            cropH = cropW * box.Y / box.X;
+        }
+
+        var x0 = (width - cropW) / 2;
+        var y0 = Math.Clamp(zone.Center * height - cropH / 2, 0, Math.Max(0, height - cropH));
+        return (boxMin, boxMax, new Vector2(x0 / width, y0 / height), new Vector2((x0 + cropW) / width, (y0 + cropH) / height));
+    }
+
+    private static void Badge(ImDrawListPtr drawList, ref Vector2 corner, FontAwesomeIcon icon, Vector4 color, bool leftToRight)
+    {
+        ImGui.PushFont(UiBuilder.IconFont);
+        var text = icon.ToIconString();
+        var size = ImGui.CalcTextSize(text);
+        var pad  = new Vector2(4, 3) * ImGuiHelpers.GlobalScale;
+        var min  = leftToRight ? corner : corner - new Vector2(size.X + pad.X * 2, 0);
+        drawList.AddRectFilled(min, min + size + pad * 2, 0xC0101010, 4 * ImGuiHelpers.GlobalScale);
+        drawList.AddText(min + pad, ImGui.GetColorU32(color), text);
+        ImGui.PopFont();
+        corner.X += (leftToRight ? 1 : -1) * (size.X + pad.X * 2 + 3 * ImGuiHelpers.GlobalScale);
+    }
+
+    private static void TextBadge(ImDrawListPtr drawList, ref Vector2 corner, string text, Vector4 color)
+    {
+        var size = ImGui.CalcTextSize(text);
+        var pad  = new Vector2(4, 1) * ImGuiHelpers.GlobalScale;
+        var min  = corner - new Vector2(size.X + pad.X * 2, 0);
+        drawList.AddRectFilled(min, min + size + pad * 2, 0xC0101010, 4 * ImGuiHelpers.GlobalScale);
+        drawList.AddText(min + pad, ImGui.GetColorU32(color), text);
+        corner.X -= size.X + pad.X * 2 + 3 * ImGuiHelpers.GlobalScale;
+    }
+
+    private void DrawTooltip(GalleryCard card, ModStanding standing, string? outdated, IDalamudTextureWrap? wrap)
+    {
+        ImGui.BeginTooltip();
+        ImGui.PushTextWrapPos(ImGui.GetFontSize() * 28);
+        ImGui.TextUnformatted(card.ModName);
+        var items = card.Slot != null ? card.Items : card.Gear.Items;
+        foreach (var group in items.GroupBy(i => i.Slot).Take(6))
+        {
+            var names = group.Select(i => i.Name).Distinct().ToList();
+            ImGui.TextColored(Dim, $"{SlotName(group.Key)}: {string.Join(", ", names.Take(4))}{(names.Count > 4 ? $" +{names.Count - 4} more" : "")}");
+        }
+
+        ImGui.Spacing();
+        var where = gallery.CollectionName.Length > 0 ? gallery.CollectionName : "your collection";
+        if (!standing.Known)
+            ImGui.TextColored(Dim, "Couldn't read your Penumbra settings.");
+        else if (!standing.Enabled)
+            ImGui.TextColored(Dim, $"Off in {where}: it doesn't show in game.");
+        else
+            ImGui.TextColored(Good, $"On in {where} (priority {standing.Priority}).");
+
+        if (standing.OverriddenBy.Count > 0)
+            ImGui.TextColored(Warn, (standing.Enabled ? "Overridden in game by: " : "Would be overridden by: ")
+              + string.Join(", ", standing.OverriddenBy.Take(5).Select(o => $"{o.Name} (priority {o.Priority})"))
+              + (standing.OverriddenBy.Count > 5 ? $" +{standing.OverriddenBy.Count - 5} more" : "")
+              + ". The picture shows this mod on its own.");
+        if (standing.Ties.Count > 0)
+            ImGui.TextColored(Caution, $"Same priority as {string.Join(", ", standing.Ties.Take(5))}: either may show in game.");
+        if (standing.Beats.Count > 0)
+            ImGui.TextColored(Dim, $"Wins over: {string.Join(", ", standing.Beats.Take(5))}{(standing.Beats.Count > 5 ? $" +{standing.Beats.Count - 5} more" : "")}");
+        if (card.Favorite)
+            ImGui.TextColored(Gold, "Starred in Glamourer.");
+
+        ImGui.Spacing();
+        if (card.Shot is { } shot)
+        {
+            ImGui.TextColored(Dim, $"Picture taken {shot.TakenUtc.ToLocalTime():g}.");
+            if (shot.MixedWith.Count > 0)
+                ImGui.TextColored(Caution, $"May also show files from: {string.Join(", ", shot.MixedWith)}.");
+            if (outdated != null)
+                ImGui.TextColored(Caution, outdated + " Right-click to take a new one.");
+            if (card.Slot != null && !shot.Shows(card.Main.ItemId))
+                ImGui.TextColored(Dim, $"The picture shows {string.Join(", ", shot.Items.Where(i => i.Slot == card.Slot).Select(i => i.Name))}.");
+            if (shot.Items.Any(i => i.Slot is GearSlot.MainHand or GearSlot.OffHand))
+                ImGui.TextColored(Dim, "Weapons are pictured sheathed, so they may not show. Click to preview and turn the view.");
+        }
+        else if (capture.SkipReason(card.Directory) is { } why)
+        {
+            ImGui.TextColored(Caution, $"Taking its picture failed: {why}. Right-click and take a new picture to try again.");
+        }
+        else
+        {
+            ImGui.TextColored(Dim, "No picture yet: preview it (click here or hover it in Penumbra), or use Take missing pictures.");
+        }
+
+        ImGui.TextColored(Dim, "Click to preview. Right-click for more.");
+        ImGui.PopTextWrapPos();
+
+        // The whole picture, when the card shows only part of it.
+        if (wrap != null && card.Slot != null && config.GalleryZoomToSlot)
+        {
+            var height = 300 * ImGuiHelpers.GlobalScale;
+            ImGui.Image(wrap.Handle, new Vector2(height * wrap.Width / Math.Max(wrap.Height, 1), height));
+        }
+
+        ImGui.EndTooltip();
+    }
+
+    private void DrawContextMenu(GalleryCard card)
+    {
+        if (!ImGui.BeginPopupContextItem("##menu"))
+            return;
+
+        ImGui.TextColored(Dim, card.ModName);
+        ImGui.Separator();
+        if (ImGui.Selectable("Preview"))
+            Preview(card);
+        if (ImGui.Selectable("Take a new picture"))
+        {
+            capture.RequestRetake(card.Directory);
+            gallery.ForgetStamps();
+            Preview(card);
+        }
+
+        if (store.ShotsFor(card.Directory).Count > 0 && ImGui.Selectable("Delete this mod's pictures"))
+            store.RemoveAll(card.Directory);
+        if (ImGui.Selectable("Open in Penumbra"))
+            ipc.OpenMod(card.Directory, card.ModName);
+        if (ImGui.Selectable("Copy mod name"))
+            ImGui.SetClipboardText(card.ModName);
+        ImGui.EndPopup();
+    }
+
+    private void Preview(GalleryCard card)
+    {
+        if (capture.Scanning)
+            return;
+
+        if (card.Slot != null)
+            controller.RequestItem(card.Directory, card.ModName, card.Main.ItemId, PreviewSource.Gallery);
+        else
+            controller.RequestMod(card.Directory, card.ModName, PreviewSource.Gallery);
+        showPreview();
+    }
+
+    private static string SlotSummary(ModGear gear)
+    {
+        var slots = gear.Items.Select(i => i.Slot).Distinct().Select(SlotName).ToList();
+        return string.Join(", ", slots);
+    }
+
+    internal static string SlotName(GearSlot slot)
+        => slot switch
+        {
+            GearSlot.MainHand => "Main hand",
+            GearSlot.OffHand  => "Off hand",
+            GearSlot.Finger   => "Rings",
+            _                 => slot.ToString(),
+        };
+
+    /// <summary> Cut text to fit a width, ending in an ellipsis. </summary>
+    private static string Ellipsize(string text, float width)
+    {
+        if (ImGui.CalcTextSize(text).X <= width)
+            return text;
+
+        int lo = 0, hi = text.Length;
+        while (lo < hi)
+        {
+            var mid = (lo + hi + 1) / 2;
+            if (ImGui.CalcTextSize(text[..mid] + "...").X <= width)
+                lo = mid;
+            else
+                hi = mid - 1;
+        }
+
+        return text[..lo].TrimEnd() + "...";
+    }
+
+    /// <summary> A child window that is always ended, whatever BeginChild returned. </summary>
+    private static ChildScope ImRaiiChild(string id)
+        => new(ImGui.BeginChild(id, Vector2.Zero, false));
+
+    /// <summary> An ImGui ID scope that is always popped. </summary>
+    private readonly struct IdScope : IDisposable
+    {
+        public IdScope(string id)
+            => ImGui.PushID(id);
+
+        public void Dispose()
+            => ImGui.PopID();
+    }
+
+    private readonly struct ChildScope(bool visible) : IDisposable
+    {
+        private readonly bool visible = visible;
+
+        public static implicit operator bool(ChildScope scope)
+            => scope.visible;
+
+        public void Dispose()
+            => ImGui.EndChild();
+    }
+}

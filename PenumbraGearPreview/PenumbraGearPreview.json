@@ -1,0 +1,10 @@
+{
+  "Author": "yesokcool",
+  "Name": "Penumbra Gear Preview",
+  "InternalName": "PenumbraGearPreview",
+  "Punchline": "Hover a gear mod in Penumbra to see it on your character, without equipping it.",
+  "Description": "Hover over a mod in Penumbra's mod list (or select it, or hover an item in its Changed Items tab) and Gear Preview turns the mod on temporarily, puts the changed gear on your character in the game's Try On, and shows the result in a preview window you can rotate. Nothing is saved: the mod goes back to how it was when the preview ends.",
+  "ApplicableVersion": "any",
+  "Tags": [ "penumbra", "mods", "glamour", "preview", "try on" ],
+  "AcceptsFeedback": false
+}

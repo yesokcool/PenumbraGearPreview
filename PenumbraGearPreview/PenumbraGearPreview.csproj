@@ -1,0 +1,10 @@
+﻿<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <PropertyGroup>
+    <Version>0.5.1</Version>
+    <AssemblyName>PenumbraGearPreview</AssemblyName>
+    <RootNamespace>PenumbraGearPreview</RootNamespace>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+</Project>
