@@ -210,6 +210,16 @@ internal sealed class ConfigWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("How long the character has to sit fully loaded before its picture is taken.\nRaise it if pictures show blurry or missing textures.");
 
+        var glamourerStars = config.GalleryShowGlamourerFavorites;
+        if (ImGui.Checkbox("Glamourer favorites in the gallery", ref glamourerStars))
+        {
+            config.GalleryShowGlamourerFavorites = glamourerStars;
+            changed                              = true;
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Adds a \"Glamourer favorites\" filter to the gallery, for items you starred in Glamourer.");
+
         if (ImGui.Button("Open gallery"))
             showGallery();
 

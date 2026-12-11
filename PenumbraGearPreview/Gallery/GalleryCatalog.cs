@@ -146,7 +146,9 @@ internal sealed class GalleryCatalog
         if (!ipc.Available)
             return;
 
-        favorites.Refresh();
+        // Glamourer's favorites file is only read when the gallery is set to use it.
+        if (config.GalleryShowGlamourerFavorites)
+            favorites.Refresh();
         var gear = catalog.AllGear();
         if (!ReferenceEquals(gear, builtFrom))
         {

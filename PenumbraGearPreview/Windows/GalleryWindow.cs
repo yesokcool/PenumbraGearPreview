@@ -164,16 +164,20 @@ internal sealed class GalleryWindow : Window
         ImGui.SetNextItemWidth(220 * scale);
         ImGui.InputTextWithHint("##search", "Search mods and items", ref search, 128);
 
-        ImGui.SameLine();
-        var favorites = config.GalleryFavoritesOnly;
-        if (ImGui.Checkbox("Favorites", ref favorites))
+        // Items starred in Glamourer: only with the setting on (they're starred for their unmodded look, not for a mod).
+        if (config.GalleryShowGlamourerFavorites)
         {
-            config.GalleryFavoritesOnly = favorites;
-            config.Save();
-        }
+            ImGui.SameLine();
+            var glamourerOnly = config.GalleryGlamourerFavoritesOnly;
+            if (ImGui.Checkbox("Glamourer favorites", ref glamourerOnly))
+            {
+                config.GalleryGlamourerFavoritesOnly = glamourerOnly;
+                config.Save();
+            }
 
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Only your favorites.");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Only items starred in Glamourer.");
+        }
 
         ImGui.SameLine();
         var enabledOnly = config.GalleryEnabledOnly;
@@ -287,10 +291,14 @@ internal sealed class GalleryWindow : Window
         ImGui.EndTabBar();
     }
 
+    /// <summary> The "Glamourer favorites" filter is ticked and shown (the setting for Glamourer's stars is on). </summary>
+    private bool GlamourerFilterOn
+        => config.GalleryShowGlamourerFavorites && config.GalleryGlamourerFavoritesOnly;
+
     /// <summary> The cards to show: the tab's, filtered and sorted. Rebuilt only when something it depends on changed. </summary>
     private void UpdateView()
     {
-        var key = $"{tab}|{favoritesTab}|{search}|{config.GalleryFavoritesOnly}|{config.GalleryEnabledOnly}|{config.GalleryWithPicturesOnly}|{sort}|{gallery.Version}";
+        var key = $"{tab}|{favoritesTab}|{search}|{GlamourerFilterOn}|{config.GalleryEnabledOnly}|{config.GalleryWithPicturesOnly}|{sort}|{gallery.Version}";
         if (key == viewKey)
             return;
 
@@ -302,8 +310,8 @@ internal sealed class GalleryWindow : Window
         var text = search.Trim().ToLowerInvariant();
         if (text.Length > 0)
             cards = cards.Where(c => c.SearchText.Contains(text, StringComparison.Ordinal));
-        if (config.GalleryFavoritesOnly)
-            cards = cards.Where(c => c.Starred);
+        if (GlamourerFilterOn)
+            cards = cards.Where(c => c.GlamourerFavorite);
         if (config.GalleryEnabledOnly)
             cards = cards.Where(c => gallery.StandingOf(c).Enabled);
         if (config.GalleryWithPicturesOnly)
@@ -612,7 +620,7 @@ internal sealed class GalleryWindow : Window
             ImGui.TextColored(Dim, $"Wins over: {string.Join(", ", standing.Beats.Take(5))}{(standing.Beats.Count > 5 ? $" +{standing.Beats.Count - 5} more" : "")}");
         if (card.Starred)
             ImGui.TextColored(Gold, "In your favorites.");
-        if (card.GlamourerFavorite)
+        if (config.GalleryShowGlamourerFavorites && card.GlamourerFavorite)
             ImGui.TextColored(GlamourerGold, "Starred in Glamourer.");
 
         ImGui.Spacing();

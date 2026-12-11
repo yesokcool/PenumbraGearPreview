@@ -9,7 +9,7 @@ Finished work, newest first. Open work is in TODO.md.
 - **Plainer text.** Empty gallery states and the preview item list no longer carry instructions; the hint moved to the item tooltip.
 - **Moved Penumbra mod folder** is noticed within a minute (the outdated-picture check used the old one until reload).
 - **Ring, bracelet and glove crops.** In those tabs a card zooms to the hand wearing the ring (it used to show the middle of the body and miss it), and to both hands and forearms for gloves and bracelets.
-- **Only your own stars on cards.** Glamourer favorites no longer get a pale star or count for the Favorites filter; a card's tooltip still says when an item is starred in Glamourer.
+- **Only your own stars on cards.** Glamourer favorites no longer get a star; the toolbar's favorites checkbox is gone (the Favorites tab does that). A new setting, "Glamourer favorites in the gallery" (off by default), adds a "Glamourer favorites" filter.
 
 ## v0.7.0 (2026-12-10)
 

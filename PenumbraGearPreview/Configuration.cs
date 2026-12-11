@@ -80,7 +80,11 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary> Card size per gallery tab: "Mods", "Favorites", or a slot's name. </summary>
     public Dictionary<string, float> GalleryCardWidths { get; set; } = [];
 
-    public bool GalleryFavoritesOnly { get; set; }
+    /// <summary> Use items starred in Glamourer in the gallery: a "Glamourer favorites" filter and a line in a card's tooltip. Off by default. </summary>
+    public bool GalleryShowGlamourerFavorites { get; set; }
+
+    /// <summary> The gallery's "Glamourer favorites" filter (only shown with <see cref="GalleryShowGlamourerFavorites"/>). </summary>
+    public bool GalleryGlamourerFavoritesOnly { get; set; }
 
     /// <summary> Gallery cards starred as favorites: a mod's directory for a whole mod, "directory|slot" for one piece. </summary>
     public List<string> GalleryFavorites { get; set; } = [];
