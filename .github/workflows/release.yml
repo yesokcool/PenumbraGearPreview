@@ -5,7 +5,7 @@
 # The tag must match <Version> in PenumbraGearPreview.csproj.
 #
 # Each release has latest.zip (the plugin) and repo.json (what Dalamud reads). The link people add
-# in Dalamud's Custom Plugin Repositories is https://github.com/OWNER/REPO/releases/latest/download/repo.json
+# in Dalamud's Custom Plugin Repositories is https://github.com/yesokcool/PenumbraGearPreview/releases/latest/download/repo.json
 name: Release
 
 on:

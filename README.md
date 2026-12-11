@@ -4,10 +4,10 @@ A separate Dalamud plugin (Penumbra is not modified). Hover a mod in Penumbra's 
 
 ## Install
 
-Needs Penumbra. Glamourer is optional: the gallery shows its favorites.
+Needs Penumbra. Glamourer is optional: the gallery shows its favorites, and **Equip** uses it.
 
 1. In game: `/xlsettings` → **Experimental** → **Custom Plugin Repositories**.
-2. Paste `https://github.com/OWNER/REPO/releases/latest/download/repo.json` into the empty row, press **+**, make sure it's ticked, then **Save and Close**.
+2. Paste `https://github.com/yesokcool/PenumbraGearPreview/releases/latest/download/repo.json` into the empty row, press **+**, make sure it's ticked, then **Save and Close**.
 3. `/xlplugins` → search for **Penumbra Gear Preview** → **Install**.
 
 Updates then arrive like any other plugin's. Every release is built by GitHub from the code in this repo (see [Releasing](#releasing)).
@@ -68,7 +68,7 @@ Needs the .NET 10 SDK and Dalamud (XIVLauncher installs Dalamud; elsewhere, set 
 ## Releasing
 
 1. Raise `<Version>` in `PenumbraGearPreview/PenumbraGearPreview.csproj` and commit.
-2. Tag and push it: `git tag v0.5.2`, then `git push origin main v0.5.2`.
+2. Tag and push it: `git tag v0.6.1`, then `git push origin main v0.6.1`.
 
 GitHub then builds that exact code and publishes a release with `latest.zip` and `repo.json` ([.github/workflows/release.yml](.github/workflows/release.yml)). Dalamud offers the update to everyone who added the repository link.
 

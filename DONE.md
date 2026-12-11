@@ -1,0 +1,14 @@
+# Done
+
+Finished work, newest first. Open work is in TODO.md.
+
+## v0.6.0 (2026-12-10)
+
+- **Gallery cards disappeared after scrolling.** Once the gallery was scrolled more than about a screen, no cards were drawn: they were placed a whole scroll-height above the view. Cards are now placed by screen position, and the pictures a screen above and below start loading early.
+- **Equip from the gallery.** Right-click a card → Equip turns the mod on in your collection if it was off and puts its items on through Glamourer.
+- **Bigger cards.** The size slider goes up to the window's width (pictures are scaled up past 576 pixels).
+- **License** changed from AGPL-3.0 to MIT; the plugin's author is listed as yesokcool.
+
+## v0.5.1 (2026-12-10)
+
+- Fixes from the code review of the gallery (v0.5), first public version.
