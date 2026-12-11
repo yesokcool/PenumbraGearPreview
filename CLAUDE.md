@@ -31,7 +31,7 @@ Public repo: https://github.com/yesokcool/PenumbraGearPreview (MIT). Friends ins
 - Nothing the plugin does while previewing is saved: temporary settings only, removed when the preview ends. Equip is the one action that changes the player's own setup, and only when clicked.
 - No explanatory text in the interface (titles, data, buttons; tooltips are fine).
 - Public repo: nothing personal in tracked files (no real names, personal emails, user-folder paths, PC names, IPs, character names, keys). This PC's own notes go in `private/` (git-ignored).
-- Never push the local branch `backup-before-github` (old history).
+- Push only `main` and version tags. Local `backup-*` branches hold old history and are never pushed.
 
 ## Decisions
 
