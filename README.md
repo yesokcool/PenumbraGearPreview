@@ -74,4 +74,4 @@ GitHub then builds that exact code and publishes a release with `latest.zip` and
 
 ## License
 
-[AGPL-3.0](LICENSE).
+[MIT](LICENSE).
