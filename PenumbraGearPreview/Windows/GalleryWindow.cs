@@ -228,12 +228,12 @@ internal sealed class GalleryWindow : Window
         }
 
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(110 * scale);
+        ImGui.SetNextItemWidth(150 * scale);
         // Up to the window's width, past the pictures' own resolution if need be (they're scaled up).
         var widest = MathF.Max(320, MathF.Floor((ImGui.GetWindowWidth() - ImGui.GetStyle().WindowPadding.X * 2 - ImGui.GetStyle().ScrollbarSize) / scale));
         // Each tab keeps its own size (feet small, whole mods big...).
         var width  = CardWidth;
-        if (ImGui.SliderFloat("##size", ref width, 90, widest, "Size %.0f"))
+        if (ImGui.SliderFloat("##size", ref width, 90, widest, "Preview size %.0f"))
             config.GalleryCardWidths[SizeKey] = width;
         // Saved once the slider is let go, not every frame while dragging.
         if (ImGui.IsItemDeactivatedAfterEdit())
