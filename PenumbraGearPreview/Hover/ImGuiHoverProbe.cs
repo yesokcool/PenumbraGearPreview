@@ -54,7 +54,9 @@ internal sealed unsafe class ImGuiHoverProbe
         var window = ctx.HoveredWindow;
         if (window.IsNull)
         {
+            // Forget the window too, so its name is read again as soon as the mouse is back on it.
             HoveredRootWindow = string.Empty;
+            lastRoot          = 0;
             return null;
         }
 

@@ -10,7 +10,7 @@ namespace PenumbraGearPreview.Gallery;
 /// Puts a gallery card's gear on your own character: turns the mod on in your character's Penumbra collection
 /// (for good, like ticking it in Penumbra) and has Glamourer put the items on, undyed, as the pictures show them.
 /// </summary>
-internal sealed class GalleryWear(PenumbraIpc penumbra, GlamourerIpc glamourer, GalleryCatalog gallery)
+internal sealed class GalleryWear(PenumbraIpc penumbra, GlamourerIpc glamourer, GalleryCatalog gallery, PreviewController controller)
 {
     public bool Available
         => penumbra.Available && glamourer.Available;
@@ -52,7 +52,8 @@ internal sealed class GalleryWear(PenumbraIpc penumbra, GlamourerIpc glamourer, 
             if (ec is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
                 return $"Couldn't turn {gear.Name} on in {collection.Name} ({ec}), so nothing was put on.";
 
-            notes.Add($"Turned {gear.Name} on in {collection.Name}.");
+            if (ec == PenumbraApiEc.Success)
+                notes.Add($"Turned {gear.Name} on in {collection.Name}.");
         }
 
         var worn   = new List<string>();
@@ -68,7 +69,16 @@ internal sealed class GalleryWear(PenumbraIpc penumbra, GlamourerIpc glamourer, 
         Trace.Write($"Wear {gear.Directory} ({slot?.ToString() ?? "all"}): worn [{string.Join(", ", worn)}], failed [{string.Join("; ", failed)}].");
         gallery.Refresh(forceSettings: true);
         if (worn.Count > 0 && gallery.CardFor(gear.Directory, slot) is { } card && gallery.StandingOf(card) is { OverriddenBy.Count: > 0 } standing)
-            notes.Add($"{string.Join(", ", standing.OverriddenBy.Take(3).Select(o => o.Name))} has a higher priority for this, so its version shows instead.");
+        {
+            var winners = standing.OverriddenBy.Take(3).Select(o => o.Name).ToList();
+            notes.Add(winners.Count == 1
+                ? $"{winners[0]} has a higher priority for this, so its version shows instead."
+                : $"{string.Join(", ", winners)} have a higher priority for this, so one of theirs shows instead.");
+        }
+
+        // The running preview turned this mod off for now (it changes the same gear as the previewed mod).
+        if (worn.Count > 0 && controller.IsTurnedOffByUs(collection.Id, gear.Directory))
+            notes.Add("It shows modded once the preview ends.");
 
         var head = worn.Count > 0 ? $"Now wearing {string.Join(", ", worn)} from {gear.Name}." : $"Nothing from {gear.Name} was put on.";
         if (failed.Count > 0)

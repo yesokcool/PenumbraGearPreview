@@ -269,7 +269,7 @@ internal sealed unsafe class PreviewWindow : Window
             ImGui.PushTextWrapPos(0f);
             ImGui.TextColored(Dim, gear.Items.Count == 1
                 ? "Changes this item:"
-                : $"Changes {gear.Items.Count} items. Green ones are on; click another to wear it instead.");
+                : $"Changes {gear.Items.Count} items:");
             ImGui.PopTextWrapPos();
 
             var lineH    = ImGui.GetTextLineHeight() + 4;
@@ -299,7 +299,7 @@ internal sealed unsafe class PreviewWindow : Window
                         ImGui.PopStyleColor();
 
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip($"{item.TypeName}, item {item.ItemId}");
+                        ImGui.SetTooltip($"{item.TypeName}, item {item.ItemId}\n{(shown ? "Shown in the preview now." : "Click to show this one in the preview.")}");
 
                     if (!canWear)
                         continue;

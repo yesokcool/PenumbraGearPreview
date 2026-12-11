@@ -335,7 +335,7 @@ internal sealed class GalleryWindow : Window
             if (capture.ScanMessage.Length > 0)
                 ImGui.TextColored(capture.ScanPaused ? Caution : Dim, capture.ScanMessage);
             else
-                ImGui.TextColored(Dim, $"{capture.ScanTaken} taken, {capture.ScanFailed} skipped. Hovering in Penumbra is paused until this is done.");
+                ImGui.TextColored(Dim, $"{capture.ScanTaken} taken, {capture.ScanFailed} skipped.");
             return;
         }
 
@@ -383,9 +383,9 @@ internal sealed class GalleryWindow : Window
 
         if (view.Count == 0)
         {
-            ImGui.TextColored(Dim, gallery.ModCards.Count == 0                 ? "No gear mods found. Is Penumbra loaded?"
+            ImGui.TextColored(Dim, gallery.ModCards.Count == 0                 ? "No gear mods found."
                 : favoritesTab && gallery.FavoriteCards.Count == 0 ? "No favorites yet."
-                                                                     : "Nothing matches. Try another tab or turn a filter off.");
+                                                                     : "Nothing matches.");
             return;
         }
 

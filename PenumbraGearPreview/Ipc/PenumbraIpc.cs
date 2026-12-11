@@ -365,7 +365,6 @@ internal sealed class PenumbraIpc : IDisposable
         }
     }
 
-    /// <summary> Open Penumbra's window on this mod. </summary>
     /// <summary> Turns a mod on or off in a collection for good, like ticking it in Penumbra. </summary>
     public PenumbraApiEc SetModEnabled(Guid collection, string modDirectory, string modName, bool enabled)
     {
@@ -380,6 +379,7 @@ internal sealed class PenumbraIpc : IDisposable
         }
     }
 
+    /// <summary> Open Penumbra's window on this mod. </summary>
     public bool OpenMod(string modDirectory, string modName)
     {
         try

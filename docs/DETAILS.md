@@ -60,12 +60,14 @@ Read from the game code with Iced:
 ## Debugging and self-test
 
 - Every load starts `%AppData%\XIVLauncher\pluginConfigs\PenumbraGearPreview\trace.log`: each request, the plan, every TryOn call, and the Try On state once the game has rebuilt the character.
+- Slow frames (over 40 ms) are written to the trace as `Slow update` / `Slow drawing` with which part took the time (preview, gallery, self-test, hover, windows).
 - Self-test (testing without anyone at the keyboard): write commands to `selftest.txt` in that folder. The plugin picks it up within a second, renames it to `selftest.last.txt`, runs it, logs `[test]` lines (PASS/FAIL where it checks something) to `trace.log`, and saves PNG snapshots to `snapshots\`. The game must be logged in. Settings it changes are put back. See `SelfTest.cs`.
 - Commands:
   - Preview: `mod NAME`, `rapid FRAMES A | B | C` (fast hovering), `sweep COUNT [TEXT]`, `find TEXT`, `clashes COUNT [TEXT]`, `pose ID`, `poses`, `keys TEXT`, `hideother on|off`, `conflicts on|off`, `snap`, `snapfull`, `state`, `keep` / `unkeep`, `foreign on|disable|off NAME`, `setting NAME`, `wearing`, `wait FRAMES`, `end`.
   - Gallery: `shoot NAME`, `retake NAME`, `scan COUNT [TEXT]`, `stopscan`, `waitcapture`, `autocapture on|off`, `gallery [close]`, `galleryview SLOT|mods|favorites [SEARCH]`, `snapgallery LABEL`, `galleryinfo`, `shotinfo NAME`, `scanstart COUNT [TEXT]` / `waitscan`, `gearstable`, `saveconfig`, `keepsettings`.
   - View: `camera YAW PITCH ZOOM`, `rawcamera YAW PITCH ZOOM`, `viewpose`, `resetview`.
-  - Equip and favorites: `wearcheck` (calls aimed at nothing, so nothing changes), `wearitems TEXT`, `startest TEXT` (stars a mod and a piece, checks, puts them back).
+  - Equip and favorites: `wearcheck` (calls aimed at nothing, so nothing changes), `wearitems TEXT`, `startest TEXT` (stars a mod and a piece, rebuilds every card, checks, puts them back).
+  - Speed: `perf` times reading the mod list, every mod's items, the gallery cards, settings and file checks (run it twice: the first run includes start-up costs).
 - ImGui behavior can be checked without the game: load Dalamud's `Dalamud.Bindings.ImGui.dll` + `cimgui.dll` in a console app (fonts need `io.Fonts.Build()`, then `GetTexDataAsRGBA32(t, ...)` / `SetTexID(t, ...)` per atlas texture).
 
 ## Tested so far
@@ -74,6 +76,7 @@ Read from the game code with Iced:
 - v0.4: fast switching 1 to 8 frames apart, conflicts, poses (self-test).
 - v0.5: gallery pictures by hand and with Take missing pictures, repeats, turned view + Reset view, overridden mods, every tab and slot zoom.
 - v0.6/v0.7: Equip and favorites through no-change self-tests (`wearcheck`, `wearitems`, `startest`); scrolling fix checked with headless ImGui.
+- After v0.7.0: speed measured in game with `perf`: every part under 2 ms once warm, about 60 ms the first time after load.
 - Still to confirm by hand: hover detection (Settings → Status), the picture crop, "Move the game's Try On window off-screen" (off by default until it's confirmed the picture keeps updating off-screen; its old position is saved).
 
 ## Build

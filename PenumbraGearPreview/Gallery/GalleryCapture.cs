@@ -45,7 +45,8 @@ internal sealed unsafe class GalleryCapture
     private PendingShot? savingShot;
 
     private readonly HashSet<string> retakes = new(StringComparer.OrdinalIgnoreCase);
-    private string? modRoot;
+    private string?  modRoot;
+    private DateTime modRootRead = DateTime.MinValue;
 
     private sealed record PendingShot(GalleryShot Shot, string Path, int PlanVersion);
 
@@ -325,7 +326,13 @@ internal sealed unsafe class GalleryCapture
     /// <summary> Newest write time of the mod's folder and its settings files: changes when the mod is updated or edited. </summary>
     public DateTime ModStamp(string directory)
     {
-        modRoot ??= ipc.GetModDirectory();
+        // Asked again now and then: the mod folder can be moved in Penumbra's settings.
+        if (modRoot == null || DateTime.UtcNow - modRootRead > TimeSpan.FromSeconds(60))
+        {
+            modRoot     = ipc.GetModDirectory();
+            modRootRead = DateTime.UtcNow;
+        }
+
         if (modRoot == null)
             return DateTime.MinValue;
 

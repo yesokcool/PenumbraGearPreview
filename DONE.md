@@ -2,6 +2,13 @@
 
 Finished work, newest first. Open work is in TODO.md.
 
+## Not released yet (2026-12-10)
+
+- **Speed.** Reading what each mod changes reuses its field lookups; the gallery checks at most two mod folders per frame instead of every visible card at once; card names and the missing-picture count are remembered between frames; the gallery index is written in the background. Frames slower than 40 ms are noted in the trace log with what took the time.
+- **Equip notes.** "Turned on" only when it really was; a note when the running preview has that mod turned off for now; correct wording when several mods outrank it.
+- **Plainer text.** Empty gallery states and the preview item list no longer carry instructions; the hint moved to the item tooltip.
+- **Moved Penumbra mod folder** is noticed within a minute (the outdated-picture check used the old one until reload).
+
 ## v0.7.0 (2026-12-10)
 
 - **Favorites in the gallery.** Click the star on a card (or right-click → Add to favorites) to star a whole mod or one piece; a Favorites tab lists them. Stars are saved in the plugin's settings. Items starred in Glamourer keep a paler star but aren't listed in the tab.

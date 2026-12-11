@@ -58,7 +58,7 @@ public sealed class Plugin : IDalamudPlugin
         galleryCatalog = new GalleryCatalog(catalog, ipc, controller, galleryStore, new GlamourerFavorites(configDir), galleryCapture, config);
 
         var glamourer = new GlamourerIpc(PluginInterface);
-        var wear      = new GalleryWear(ipc, glamourer, galleryCatalog);
+        var wear      = new GalleryWear(ipc, glamourer, galleryCatalog, controller);
         previewWindow = new PreviewWindow(controller, galleryCapture, config, ipc, wear, () => configWindow!.IsOpen = true, ShowGallery);
         configWindow  = new ConfigWindow(config, ipc, tracker, controller, ShowPreviewWindow, ShowGallery);
         galleryWindow = new GalleryWindow(galleryCatalog, galleryCapture, galleryStore, controller, ipc, config, wear, ShowPreviewWindow);

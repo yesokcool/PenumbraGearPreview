@@ -1037,7 +1037,8 @@ internal sealed class PreviewController : IDisposable
         }
     }
 
-    private bool IsTurnedOffByUs(Guid collection, string directory)
+    /// <summary> The preview has turned this mod off for now in this collection (it changes the same gear as the previewed one). </summary>
+    public bool IsTurnedOffByUs(Guid collection, string directory)
         => turnedOff.Any(t => t.Collection == collection && string.Equals(t.Directory, directory, StringComparison.OrdinalIgnoreCase));
 
     /// <summary> The mods in a collection that are on and change any of the same gear as this mod (not counting mods in use here). </summary>

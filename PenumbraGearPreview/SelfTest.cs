@@ -465,8 +465,18 @@ internal sealed class SelfTest
                 gallery.SetStarred(piece, true);
                 var listed = gallery.FavoriteCards.Contains(starMod) && gallery.FavoriteCards.Contains(piece);
                 var saved  = config.GalleryFavorites.Contains(starMod.StarKey) && config.GalleryFavorites.Contains(piece.StarKey);
+                // Rebuild every card (as after Penumbra reloads its mods) and check the new cards kept their stars.
+                catalog.Invalidate();
                 gallery.Refresh();
-                var kept   = starMod.Starred && piece.Starred;
+                var rebuilt = gallery.CardFor(starMod.Directory, null) is { } newMod && !ReferenceEquals(newMod, starMod)
+                 && gallery.CardFor(piece.Directory, piece.Slot) is { } newPiece;
+                if (rebuilt)
+                {
+                    starMod = gallery.CardFor(starMod.Directory, null)!;
+                    piece   = gallery.CardFor(piece.Directory, piece.Slot)!;
+                }
+
+                var kept   = rebuilt && starMod.Starred && piece.Starred && gallery.FavoriteCards.Contains(starMod) && gallery.FavoriteCards.Contains(piece);
                 gallery.SetStarred(starMod, false);
                 gallery.SetStarred(piece, false);
                 var gone   = !starMod.Starred && !gallery.FavoriteCards.Contains(starMod) && !config.GalleryFavorites.Contains(piece.StarKey);
