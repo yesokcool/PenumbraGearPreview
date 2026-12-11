@@ -2,7 +2,7 @@
 
 Finished work, newest first. Open work is in TODO.md.
 
-## Not released yet (2026-12-10)
+## v0.7.1 (2026-12-11)
 
 - **"Preview size"** is the gallery slider's label now (was "Size").
 - **Speed.** Reading what each mod changes reuses its field lookups; the gallery checks at most two mod folders per frame instead of every visible card at once; card names and the missing-picture count are remembered between frames; the gallery index is written in the background. Frames slower than 40 ms are noted in the trace log with what took the time.
