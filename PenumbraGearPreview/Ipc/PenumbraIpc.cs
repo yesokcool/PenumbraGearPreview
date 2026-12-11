@@ -39,6 +39,7 @@ internal sealed class PenumbraIpc : IDisposable
 
     private readonly ICallGateSubscriber<string>                         getModDirectory;
     private readonly ICallGateSubscriber<int, string, string, int>       openMainWindow;
+    private readonly ICallGateSubscriber<Guid, string, string, bool, int> trySetMod;
     private readonly ICallGateSubscriber<object>                         initialized;
     private readonly ICallGateSubscriber<object>                         disposed;
     private readonly ICallGateSubscriber<string, float, float, object>   preSettingsTabBarDraw;
@@ -86,6 +87,7 @@ internal sealed class PenumbraIpc : IDisposable
 
         getModDirectory = pi.GetIpcSubscriber<string>("Penumbra.GetModDirectory");
         openMainWindow  = pi.GetIpcSubscriber<int, string, string, int>("Penumbra.OpenMainWindow.V5");
+        trySetMod       = pi.GetIpcSubscriber<Guid, string, string, bool, int>("Penumbra.TrySetMod.V5");
 
         initialized           = pi.GetIpcSubscriber<object>("Penumbra.Initialized");
         disposed              = pi.GetIpcSubscriber<object>("Penumbra.Disposed");
@@ -364,6 +366,20 @@ internal sealed class PenumbraIpc : IDisposable
     }
 
     /// <summary> Open Penumbra's window on this mod. </summary>
+    /// <summary> Turns a mod on or off in a collection for good, like ticking it in Penumbra. </summary>
+    public PenumbraApiEc SetModEnabled(Guid collection, string modDirectory, string modName, bool enabled)
+    {
+        try
+        {
+            return (PenumbraApiEc)trySetMod.InvokeFunc(collection, modDirectory, modName, enabled);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, $"TrySetMod failed for {modDirectory}.");
+            return PenumbraApiEc.UnknownError;
+        }
+    }
+
     public bool OpenMod(string modDirectory, string modName)
     {
         try

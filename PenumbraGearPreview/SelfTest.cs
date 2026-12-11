@@ -55,6 +55,7 @@ internal sealed class SelfTest
     private readonly GalleryStore      store;
     private readonly GalleryCatalog    gallery;
     private readonly GalleryWindow     galleryWindow;
+    private readonly GlamourerIpc      glamourer;
 
     /// <summary> The Fitting Room's own "hide other equipment" before the script changed it. </summary>
     private bool? savedGameHideOther;
@@ -78,8 +79,9 @@ internal sealed class SelfTest
     private int                        snapCount;
 
     public SelfTest(PreviewController controller, ModCatalog catalog, PenumbraIpc ipc, Configuration config, string directory,
-        GalleryCapture capture, GalleryStore store, GalleryCatalog gallery, GalleryWindow galleryWindow)
+        GalleryCapture capture, GalleryStore store, GalleryCatalog gallery, GalleryWindow galleryWindow, GlamourerIpc glamourer)
     {
+        this.glamourer  = glamourer;
         this.controller = controller;
         this.catalog    = catalog;
         this.ipc        = ipc;
@@ -397,6 +399,32 @@ internal sealed class SelfTest
                   + $" | in use: pose {controller.Pose}, only the mod's gear {controller.HideOtherGear}, only this mod {controller.TurnOffConflictingMods}"
                   + $" | scan {controller.GalleryScanRunning}");
                 break;
+            case "wearcheck":
+            {
+                // The Equip calls reach Glamourer and Penumbra with the right types, without changing anything:
+                // aimed at an object and a mod that don't exist.
+                Log($"  glamourer offers SetItem: {glamourer.Available}");
+                Log($"  glamourer, missing object: {glamourer.SetItem(9999, GearSlot.Body, 1) ?? "worked (unexpected)"}");
+                var own = ipc.GetCollectionForObject(0);
+                Log($"  penumbra turn-on, missing mod: {(own is { } c ? ipc.SetModEnabled(c.Id, "__gear_preview_missing__", "__gear_preview_missing__", true).ToString() : "no collection")}");
+                break;
+            }
+            case "wearitems":
+            {
+                // wearitems TEXT: what Equip would put on for the first mod whose name contains TEXT (whole-mod card and slot cards). Changes nothing.
+                gallery.Refresh();
+                var cards = gallery.ModCards.Concat(gallery.SlotCards.Values.SelectMany(l => l))
+                    .Where(c => c.ModName.Contains(arg, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (cards.Count == 0)
+                {
+                    Log("  no such mod");
+                    break;
+                }
+
+                foreach (var card in cards.Where(c => c.Directory == cards[0].Directory))
+                    Log($"  {card.Slot?.ToString() ?? "whole mod"}: {string.Join(", ", GalleryWear.ItemsOf(card).Select(i => $"{i.Slot}={i.Name} ({i.ItemId})"))}");
+                break;
+            }
             case "viewpose":
                 Log($"  view: {TryOnService.ViewPose?.ToString() ?? "closed"} | turned: {controller.ViewTurned}");
                 break;

@@ -62,6 +62,7 @@ internal sealed class GalleryWindow : Window
     private readonly PreviewController controller;
     private readonly PenumbraIpc       ipc;
     private readonly Configuration     config;
+    private readonly GalleryWear       wear;
     private readonly Action            showPreview;
 
     private string    search = string.Empty;
@@ -85,7 +86,7 @@ internal sealed class GalleryWindow : Window
     private bool tabRequested;
 
     public GalleryWindow(GalleryCatalog gallery, GalleryCapture capture, GalleryStore store, PreviewController controller, PenumbraIpc ipc,
-        Configuration config, Action showPreview)
+        Configuration config, GalleryWear wear, Action showPreview)
         : base("Gear Gallery###GearPreviewGallery")
     {
         this.gallery     = gallery;
@@ -94,6 +95,7 @@ internal sealed class GalleryWindow : Window
         this.controller  = controller;
         this.ipc         = ipc;
         this.config      = config;
+        this.wear        = wear;
         this.showPreview = showPreview;
 
         Size          = new Vector2(980, 720);
@@ -194,8 +196,10 @@ internal sealed class GalleryWindow : Window
 
         ImGui.SameLine();
         ImGui.SetNextItemWidth(110 * scale);
-        var width = config.GalleryCardWidth;
-        if (ImGui.SliderFloat("##size", ref width, 90, 320, "Size %.0f"))
+        // Up to the window's width, past the pictures' own resolution if need be (they're scaled up).
+        var widest = MathF.Max(320, MathF.Floor((ImGui.GetWindowWidth() - ImGui.GetStyle().WindowPadding.X * 2 - ImGui.GetStyle().ScrollbarSize) / scale));
+        var width  = config.GalleryCardWidth;
+        if (ImGui.SliderFloat("##size", ref width, 90, widest, "Size %.0f"))
         {
             config.GalleryCardWidth = width;
             config.Save();
@@ -333,10 +337,12 @@ internal sealed class GalleryWindow : Window
 
         var scale     = ImGuiHelpers.GlobalScale;
         var spacing   = ImGui.GetStyle().ItemSpacing.X;
-        var cardW     = MathF.Round(config.GalleryCardWidth * scale);
+        var avail     = ImGui.GetContentRegionAvail().X;
+        // Never wider than the window, so a big size set in a wide window still fits after the window is made narrower.
+        var cardW     = MathF.Min(MathF.Round(config.GalleryCardWidth * scale), MathF.Max(MathF.Floor(avail), 90 * scale));
         var pictureH  = MathF.Round(cardW * 4 / 3);
         var cardH     = pictureH + ImGui.GetTextLineHeight() * 2 + 10 * scale;
-        var columns   = Math.Max(1, (int)((ImGui.GetContentRegionAvail().X + spacing) / (cardW + spacing)));
+        var columns   = Math.Max(1, (int)((avail + spacing) / (cardW + spacing)));
         var rows      = (view.Count + columns - 1) / columns;
         var rowH      = cardH + spacing;
         var start     = ImGui.GetCursorStartPos();
@@ -559,6 +565,8 @@ internal sealed class GalleryWindow : Window
         ImGui.Separator();
         if (ImGui.Selectable("Preview"))
             Preview(card);
+        if (wear.Available && !capture.Scanning && ImGui.Selectable("Equip"))
+            Plugin.Chat.Print(wear.Wear(card), "Gear Preview");
         if (ImGui.Selectable("Take a new picture"))
         {
             capture.RequestRetake(card.Directory);

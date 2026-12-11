@@ -59,11 +59,13 @@ public sealed class Plugin : IDalamudPlugin
 
         previewWindow = new PreviewWindow(controller, galleryCapture, config, () => configWindow!.IsOpen = true, ShowGallery);
         configWindow  = new ConfigWindow(config, ipc, tracker, controller, ShowPreviewWindow, ShowGallery);
-        galleryWindow = new GalleryWindow(galleryCatalog, galleryCapture, galleryStore, controller, ipc, config, ShowPreviewWindow);
+        var glamourer = new GlamourerIpc(PluginInterface);
+        galleryWindow = new GalleryWindow(galleryCatalog, galleryCapture, galleryStore, controller, ipc, config,
+            new GalleryWear(ipc, glamourer, galleryCatalog), ShowPreviewWindow);
         windows.AddWindow(previewWindow);
         windows.AddWindow(configWindow);
         windows.AddWindow(galleryWindow);
-        selfTest = new SelfTest(controller, catalog, ipc, config, configDir, galleryCapture, galleryStore, galleryCatalog, galleryWindow);
+        selfTest = new SelfTest(controller, catalog, ipc, config, configDir, galleryCapture, galleryStore, galleryCatalog, galleryWindow, glamourer);
 
         PluginInterface.UiBuilder.Draw         += Draw;
         PluginInterface.UiBuilder.OpenConfigUi += OpenConfig;
