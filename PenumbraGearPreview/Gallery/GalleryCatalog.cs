@@ -103,10 +103,7 @@ internal sealed class GalleryCatalog
     /// <summary> Cards per slot. </summary>
     public Dictionary<GearSlot, List<GalleryCard>> SlotCards { get; private set; } = [];
 
-    /// <summary>
-    /// The Favorites tab: every starred card (whole mods and pieces), and the pieces with an item starred in Glamourer
-    /// (not whole mods for those, which would show the same item twice).
-    /// </summary>
+    /// <summary> The Favorites tab: every card starred in the gallery (whole mods and pieces). Glamourer's stars aren't listed. </summary>
     public List<GalleryCard> FavoriteCards { get; private set; } = [];
 
     /// <summary> Star a card as a favorite, or take its star off. Saved straight away. </summary>
@@ -127,7 +124,7 @@ internal sealed class GalleryCatalog
     }
 
     private void CollectFavorites()
-        => FavoriteCards = ModCards.Where(c => c.Starred).Concat(SlotCards.Values.SelectMany(l => l).Where(c => c.Favorite)).ToList();
+        => FavoriteCards = ModCards.Concat(SlotCards.Values.SelectMany(l => l)).Where(c => c.Starred).ToList();
 
     /// <summary> Bumped whenever the cards are rebuilt or their pictures / favorites change. </summary>
     public int Version { get; private set; }

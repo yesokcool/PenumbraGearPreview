@@ -14,10 +14,6 @@ Minor findings from the code review of v0.5 (gallery). None of them breaks anyth
   Try On texture is only disposed in the continuation of `CreateFromExistingTextureAsync`. If that call throws before
   returning a task, the catch doesn't dispose `wrap`. Fix: dispose `wrap` in that catch too.
 
-- [ ] **The gallery's size slider saves the settings file every frame while dragging.**
-  `GalleryWindow` (PenumbraGearPreview/Windows/GalleryWindow.cs, around line 198) calls `config.Save()` whenever
-  `SliderFloat` reports a change. Fix: change the value live, but save only on `ImGui.IsItemDeactivatedAfterEdit()`.
-
 ## Noticed while fixing
 
 - [ ] **Zoom isn't noticed if the Try On view was already zoomed when the plugin loaded.**

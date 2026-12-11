@@ -91,6 +91,14 @@ internal sealed class GalleryWindow : Window
     internal IReadOnlyList<GalleryCard> ViewCards
         => view;
 
+    /// <summary> Which tab's card size applies: "Mods", "Favorites", or the slot's name. </summary>
+    internal string SizeKey
+        => favoritesTab ? "Favorites" : tab?.ToString() ?? "Mods";
+
+    /// <summary> The open tab's card size (unscaled), or the shared one if the tab has none of its own yet. </summary>
+    internal float CardWidth
+        => config.GalleryCardWidths.TryGetValue(SizeKey, out var width) ? width : config.GalleryCardWidth;
+
     private bool tabRequested;
 
     public GalleryWindow(GalleryCatalog gallery, GalleryCapture capture, GalleryStore store, PreviewController controller, PenumbraIpc ipc,
@@ -206,12 +214,13 @@ internal sealed class GalleryWindow : Window
         ImGui.SetNextItemWidth(110 * scale);
         // Up to the window's width, past the pictures' own resolution if need be (they're scaled up).
         var widest = MathF.Max(320, MathF.Floor((ImGui.GetWindowWidth() - ImGui.GetStyle().WindowPadding.X * 2 - ImGui.GetStyle().ScrollbarSize) / scale));
-        var width  = config.GalleryCardWidth;
+        // Each tab keeps its own size (feet small, whole mods big...).
+        var width  = CardWidth;
         if (ImGui.SliderFloat("##size", ref width, 90, widest, "Size %.0f"))
-        {
-            config.GalleryCardWidth = width;
+            config.GalleryCardWidths[SizeKey] = width;
+        // Saved once the slider is let go, not every frame while dragging.
+        if (ImGui.IsItemDeactivatedAfterEdit())
             config.Save();
-        }
     }
 
     private void DrawTabs()
@@ -367,7 +376,7 @@ internal sealed class GalleryWindow : Window
         var spacing   = ImGui.GetStyle().ItemSpacing.X;
         var avail     = ImGui.GetContentRegionAvail().X;
         // Never wider than the window, so a big size set in a wide window still fits after the window is made narrower.
-        var cardW     = MathF.Min(MathF.Round(config.GalleryCardWidth * scale), MathF.Max(MathF.Floor(avail), 90 * scale));
+        var cardW     = MathF.Min(MathF.Round(CardWidth * scale), MathF.Max(MathF.Floor(avail), 90 * scale));
         var pictureH  = MathF.Round(cardW * 4 / 3);
         var cardH     = pictureH + ImGui.GetTextLineHeight() * 2 + 10 * scale;
         var columns   = Math.Max(1, (int)((avail + spacing) / (cardW + spacing)));

@@ -487,8 +487,9 @@ internal sealed class SelfTest
                 gallery.Refresh(forceSettings: true);
                 Log($"  {gallery.ModCards.Count} gear mods, {store.Count} pictures of {store.ModCount} mods, collection {gallery.CollectionName}");
                 Log($"  slots: {string.Join(", ", gallery.SlotCards.Select(kv => $"{kv.Key}={kv.Value.Count}"))}");
-                var favorites = $"{gallery.FavoriteCards.Count} cards ({gallery.FavoriteCards.Count(c => c.Starred)} starred here,"
-                  + $" {gallery.FavoriteCards.Count(c => c.GlamourerFavorite)} with a Glamourer star)";
+                var favorites = $"{gallery.FavoriteCards.Count} starred here | {gallery.SlotCards.Values.Sum(l => l.Count(c => c.GlamourerFavorite))} pieces"
+                  + $" with a Glamourer star | sizes: {config.GalleryCardWidth:0} default"
+                  + string.Concat(config.GalleryCardWidths.Select(kv => $", {kv.Key} {kv.Value:0}"));
                 var standings = gallery.ModCards.Select(card => (card, standing: gallery.StandingOf(card))).ToList();
                 Log($"  favorites: {favorites} | on: {standings.Count(x => x.standing.Enabled)} | overridden: {standings.Count(x => x.standing.OverriddenBy.Count > 0)}"
                   + $" | ties: {standings.Count(x => x.standing.Ties.Count > 0)}");

@@ -4,7 +4,9 @@ Finished work, newest first. Open work is in TODO.md.
 
 ## v0.7.0 (2026-12-10)
 
-- **Favorites in the gallery.** Click the star on a card (or right-click → Add to favorites) to star a whole mod or one piece; a Favorites tab lists them, plus the pieces starred in Glamourer. Stars are saved in the plugin's settings.
+- **Favorites in the gallery.** Click the star on a card (or right-click → Add to favorites) to star a whole mod or one piece; a Favorites tab lists them. Stars are saved in the plugin's settings. Items starred in Glamourer keep a paler star but aren't listed in the tab.
+- **Card size per tab.** Each gallery tab keeps its own card size (for example small feet, big whole mods).
+- **The size slider saved the settings file every frame while dragging.** It now saves once you let go.
 
 ## v0.6.0 (2026-12-10)
 

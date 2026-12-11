@@ -74,7 +74,11 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary> In a slot's tab, show the part of the picture where that slot is. </summary>
     public bool GalleryZoomToSlot { get; set; } = true;
 
+    /// <summary> Card size for tabs that have none of their own in <see cref="GalleryCardWidths"/> (and the only size before v0.7). </summary>
     public float GalleryCardWidth { get; set; } = 150f;
+
+    /// <summary> Card size per gallery tab: "Mods", "Favorites", or a slot's name. </summary>
+    public Dictionary<string, float> GalleryCardWidths { get; set; } = [];
 
     public bool GalleryFavoritesOnly { get; set; }
 
