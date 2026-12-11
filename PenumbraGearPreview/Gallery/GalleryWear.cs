@@ -29,37 +29,48 @@ internal sealed class GalleryWear(PenumbraIpc penumbra, GlamourerIpc glamourer, 
 
     /// <summary> Wears the card's gear. Returns what happened, for the chat. </summary>
     public string Wear(GalleryCard card)
+        => Wear(card.Gear, card.Slot, ItemsOf(card));
+
+    /// <summary> Wears one item of a mod (from the preview window's item list). Returns what happened, for the chat. </summary>
+    public string Wear(ModGear gear, PreviewItem item)
+        => Wear(gear, item.Slot, [(item.ItemId, item.Name, item.Slot)]);
+
+    /// <summary>
+    /// Wears items of a mod; <paramref name="slot"/> is the slot they're for, or null for the whole mod (which decides
+    /// whose priority is compared for the "shows instead" note). Returns what happened, for the chat.
+    /// </summary>
+    private string Wear(ModGear gear, GearSlot? slot, IReadOnlyList<(uint ItemId, string Name, GearSlot Slot)> items)
     {
         if (penumbra.GetCollectionForObject(0) is not { } collection)
             return "Couldn't find your character's Penumbra collection, so nothing was put on.";
 
+        // Its own settings, not a preview's temporary ones: those go when the preview ends.
         var notes = new List<string>();
-        if (penumbra.GetCurrentModSettings(collection.Id, card.Directory, card.ModName) is not { Enabled: true })
+        if (penumbra.GetCurrentModSettings(collection.Id, gear.Directory, gear.Name) is not { Enabled: true })
         {
-            var ec = penumbra.SetModEnabled(collection.Id, card.Directory, card.ModName, true);
+            var ec = penumbra.SetModEnabled(collection.Id, gear.Directory, gear.Name, true);
             if (ec is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
-                return $"Couldn't turn {card.ModName} on in {collection.Name} ({ec}), so nothing was put on.";
+                return $"Couldn't turn {gear.Name} on in {collection.Name} ({ec}), so nothing was put on.";
 
-            notes.Add($"Turned {card.ModName} on in {collection.Name}.");
-            gallery.Refresh(forceSettings: true);
+            notes.Add($"Turned {gear.Name} on in {collection.Name}.");
         }
 
         var worn   = new List<string>();
         var failed = new List<string>();
-        foreach (var (itemId, name, slot) in ItemsOf(card))
+        foreach (var (itemId, name, itemSlot) in items)
         {
-            if (glamourer.SetItem(0, slot, itemId) is { } why)
+            if (glamourer.SetItem(0, itemSlot, itemId) is { } why)
                 failed.Add($"{name}: {why}");
             else
                 worn.Add(name);
         }
 
-        Trace.Write($"Wear {card.Directory} ({card.Slot?.ToString() ?? "all"}): worn [{string.Join(", ", worn)}], failed [{string.Join("; ", failed)}].");
-        var standing = gallery.StandingOf(card);
-        if (worn.Count > 0 && standing.OverriddenBy.Count > 0)
+        Trace.Write($"Wear {gear.Directory} ({slot?.ToString() ?? "all"}): worn [{string.Join(", ", worn)}], failed [{string.Join("; ", failed)}].");
+        gallery.Refresh(forceSettings: true);
+        if (worn.Count > 0 && gallery.CardFor(gear.Directory, slot) is { } card && gallery.StandingOf(card) is { OverriddenBy.Count: > 0 } standing)
             notes.Add($"{string.Join(", ", standing.OverriddenBy.Take(3).Select(o => o.Name))} has a higher priority for this, so its version shows instead.");
 
-        var head = worn.Count > 0 ? $"Now wearing {string.Join(", ", worn)} from {card.ModName}." : $"Nothing from {card.ModName} was put on.";
+        var head = worn.Count > 0 ? $"Now wearing {string.Join(", ", worn)} from {gear.Name}." : $"Nothing from {gear.Name} was put on.";
         if (failed.Count > 0)
             head += $" Couldn't put on {string.Join("; ", failed)}.";
         return string.Join(" ", notes.Prepend(head));

@@ -106,6 +106,11 @@ internal sealed class GalleryCatalog
     /// <summary> The Favorites tab: every card starred in the gallery (whole mods and pieces). Glamourer's stars aren't listed. </summary>
     public List<GalleryCard> FavoriteCards { get; private set; } = [];
 
+    /// <summary> A mod's whole-mod card (slot null) or its card for one slot, if the gallery has it. </summary>
+    public GalleryCard? CardFor(string directory, GearSlot? slot)
+        => (slot is { } s ? SlotCards.GetValueOrDefault(s) ?? [] : ModCards)
+            .FirstOrDefault(c => c.Directory.Equals(directory, StringComparison.OrdinalIgnoreCase));
+
     /// <summary> Star a card as a favorite, or take its star off. Saved straight away. </summary>
     public void SetStarred(GalleryCard card, bool starred)
     {

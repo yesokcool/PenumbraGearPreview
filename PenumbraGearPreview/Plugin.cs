@@ -57,11 +57,11 @@ public sealed class Plugin : IDalamudPlugin
         galleryCapture = new GalleryCapture(controller, catalog, ipc, galleryStore, config);
         galleryCatalog = new GalleryCatalog(catalog, ipc, controller, galleryStore, new GlamourerFavorites(configDir), galleryCapture, config);
 
-        previewWindow = new PreviewWindow(controller, galleryCapture, config, () => configWindow!.IsOpen = true, ShowGallery);
-        configWindow  = new ConfigWindow(config, ipc, tracker, controller, ShowPreviewWindow, ShowGallery);
         var glamourer = new GlamourerIpc(PluginInterface);
-        galleryWindow = new GalleryWindow(galleryCatalog, galleryCapture, galleryStore, controller, ipc, config,
-            new GalleryWear(ipc, glamourer, galleryCatalog), ShowPreviewWindow);
+        var wear      = new GalleryWear(ipc, glamourer, galleryCatalog);
+        previewWindow = new PreviewWindow(controller, galleryCapture, config, ipc, wear, () => configWindow!.IsOpen = true, ShowGallery);
+        configWindow  = new ConfigWindow(config, ipc, tracker, controller, ShowPreviewWindow, ShowGallery);
+        galleryWindow = new GalleryWindow(galleryCatalog, galleryCapture, galleryStore, controller, ipc, config, wear, ShowPreviewWindow);
         windows.AddWindow(previewWindow);
         windows.AddWindow(configWindow);
         windows.AddWindow(galleryWindow);

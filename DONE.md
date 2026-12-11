@@ -7,6 +7,8 @@ Finished work, newest first. Open work is in TODO.md.
 - **Favorites in the gallery.** Click the star on a card (or right-click → Add to favorites) to star a whole mod or one piece; a Favorites tab lists them. Stars are saved in the plugin's settings. Items starred in Glamourer keep a paler star but aren't listed in the tab.
 - **Card size per tab.** Each gallery tab keeps its own card size (for example small feet, big whole mods).
 - **The size slider saved the settings file every frame while dragging.** It now saves once you let go.
+- **Turning and zooming the preview were very slow.** Dragging across the picture turned the character about 3 degrees: the game's view already scales mouse movement, and the window scaled it down again (by 100 for turning, 10 for zoom). It now passes the movement through as the game's own Try On window does.
+- **Equip and Open in Penumbra in the preview window.** Each item in the list has an Equip button; Open in Penumbra sits with the other buttons.
 
 ## v0.6.0 (2026-12-10)
 

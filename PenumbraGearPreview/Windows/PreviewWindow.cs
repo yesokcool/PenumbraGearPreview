@@ -22,6 +22,8 @@ internal sealed unsafe class PreviewWindow : Window
     private readonly Action            openSettings;
     private readonly Action            openGallery;
     private readonly GalleryCapture    capture;
+    private readonly Ipc.PenumbraIpc   ipc;
+    private readonly GalleryWear       wear;
 
     private static readonly Vector4 Dim    = new(0.65f, 0.65f, 0.65f, 1f);
     private static readonly Vector4 Good   = new(0.55f, 0.85f, 0.55f, 1f);
@@ -33,7 +35,8 @@ internal sealed unsafe class PreviewWindow : Window
     /// <summary> Where the window and the character picture were last drawn, in screen pixels (for the self-test's snapshots). </summary>
     internal static (Vector2 Pos, Vector2 Size) LastWindowRect, LastPictureRect;
 
-    public PreviewWindow(PreviewController controller, GalleryCapture capture, Configuration config, Action openSettings, Action openGallery)
+    public PreviewWindow(PreviewController controller, GalleryCapture capture, Configuration config, Ipc.PenumbraIpc ipc, GalleryWear wear,
+        Action openSettings, Action openGallery)
         : base("Gear Preview###GearPreviewWindow",
             ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse)
     {
@@ -42,6 +45,8 @@ internal sealed unsafe class PreviewWindow : Window
         this.openSettings = openSettings;
         this.openGallery  = openGallery;
         this.capture      = capture;
+        this.ipc          = ipc;
+        this.wear         = wear;
         RespectCloseHotkey = false;
 
         Size          = new Vector2(760, 640);
@@ -178,18 +183,20 @@ internal sealed unsafe class PreviewWindow : Window
         drawList.AddImage(new ImTextureID(tex->D3D11ShaderResourceView), topLeft, topLeft + imgSize, uv0, uv1);
 
         // The whole area works as a handle: drag to turn the character, scroll to zoom.
+        // The game's view takes pixels and wheel steps as they come (it turns 0.01 radian per unit and zooms about 6.5%
+        // per unit by itself, measured in game), so pass them through unscaled, like the game's own Try On window.
         ImGui.InvisibleButton("##character", region);
         if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left, 0f))
         {
             var delta = ImGui.GetIO().MouseDelta;
-            controller.AddCameraInput(delta.X * 0.01f, delta.Y * 0.01f, 0f);
+            controller.AddCameraInput(delta.X, delta.Y, 0f);
         }
 
         if (ImGui.IsItemHovered())
         {
             var wheel = ImGui.GetIO().MouseWheel;
             if (wheel != 0)
-                controller.AddCameraInput(0f, 0f, -wheel * 0.1f);
+                controller.AddCameraInput(0f, 0f, -wheel);
             if (!ImGui.IsItemActive())
                 ImGui.SetTooltip("Drag to turn, scroll to zoom.");
         }
@@ -265,7 +272,9 @@ internal sealed unsafe class PreviewWindow : Window
                 : $"Changes {gear.Items.Count} items. Green ones are on; click another to wear it instead.");
             ImGui.PopTextWrapPos();
 
-            var lineH = ImGui.GetTextLineHeight() + 4;
+            var lineH    = ImGui.GetTextLineHeight() + 4;
+            var canWear  = wear.Available && !controller.GalleryScanRunning;
+            var equipW   = canWear ? ImGui.CalcTextSize("Equip").X + ImGui.GetStyle().FramePadding.X * 2 + ImGui.GetStyle().ItemSpacing.X : 0;
             foreach (var group in gear.Items.GroupBy(i => i.Slot))
             {
                 ImGui.Spacing();
@@ -282,13 +291,24 @@ internal sealed unsafe class PreviewWindow : Window
 
                     if (shown)
                         ImGui.PushStyleColor(ImGuiCol.Text, Good);
-                    if (ImGui.Selectable($"{item.Name}##{item.ItemId}", shown))
+                    // The name fills the row up to the Equip button.
+                    if (ImGui.Selectable($"{item.Name}##{item.ItemId}", shown, ImGuiSelectableFlags.None,
+                            new Vector2(MathF.Max(ImGui.GetContentRegionAvail().X - equipW, 1), 0)))
                         controller.RequestItem(gear.Directory, gear.Name, item.ItemId, PreviewSource.Window);
                     if (shown)
                         ImGui.PopStyleColor();
 
                     if (ImGui.IsItemHovered())
                         ImGui.SetTooltip($"{item.TypeName}, item {item.ItemId}");
+
+                    if (!canWear)
+                        continue;
+
+                    ImGui.SameLine();
+                    if (ImGui.SmallButton($"Equip##{item.ItemId}"))
+                        Plugin.Chat.Print(wear.Wear(gear, item), "Gear Preview");
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip($"Put {item.Name} on your character with Glamourer, and turn {gear.Name} on in your collection if it's off.");
                 }
             }
         }
@@ -443,6 +463,13 @@ internal sealed unsafe class PreviewWindow : Window
             controller.RequestEnd();
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Turn every previewed mod back to how it was.");
+
+        if (controller.Current is { } current)
+        {
+            SameLineIfFits("Open in Penumbra");
+            if (ImGui.Button("Open in Penumbra"))
+                ipc.OpenMod(current.Gear.Directory, current.Gear.Name);
+        }
 
         SameLineIfFits("Gallery");
         if (ImGui.Button("Gallery"))
