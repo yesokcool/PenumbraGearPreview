@@ -345,7 +345,9 @@ internal sealed class GalleryWindow : Window
         var columns   = Math.Max(1, (int)((avail + spacing) / (cardW + spacing)));
         var rows      = (view.Count + columns - 1) / columns;
         var rowH      = cardH + spacing;
-        var start     = ImGui.GetCursorStartPos();
+        // Screen positions, not GetCursorStartPos + SetCursorPos: GetCursorStartPos already has the scroll taken off and
+        // SetCursorPos takes it off again, which drew every card a whole scroll-height too high (nothing shown once scrolled).
+        var start     = ImGui.GetCursorScreenPos();
         var scrollY   = ImGui.GetScrollY();
         var firstRow  = Math.Max(0, (int)(scrollY / rowH) - 1);
         var lastRow   = Math.Min(rows - 1, (int)((scrollY + ImGui.GetWindowHeight()) / rowH) + 1);
@@ -358,13 +360,19 @@ internal sealed class GalleryWindow : Window
                 if (index >= view.Count)
                     break;
 
-                ImGui.SetCursorPos(start + new Vector2(col * (cardW + spacing), row * rowH));
+                ImGui.SetCursorScreenPos(start + new Vector2(col * (cardW + spacing), row * rowH));
                 DrawCard(view[index], cardW, pictureH, cardH);
             }
         }
 
+        // Start loading the pictures a screen above and below, so they're ready when scrolled to.
+        var ahead = lastRow - firstRow + 1;
+        for (var index = Math.Max(0, (firstRow - ahead) * columns); index < Math.Min(view.Count, (lastRow + 1 + ahead) * columns); ++index)
+            if ((index < firstRow * columns || index >= (lastRow + 1) * columns) && view[index].Shot is { } shot)
+                Plugin.Textures.GetFromFileAbsolute(store.PathOf(shot)).TryGetWrap(out _, out _);
+
         // Make the scroll area as tall as every row, drawn or not.
-        ImGui.SetCursorPos(start + new Vector2(0, rows * rowH));
+        ImGui.SetCursorScreenPos(start + new Vector2(0, rows * rowH));
         ImGui.Dummy(new Vector2(1, 1));
     }
 
