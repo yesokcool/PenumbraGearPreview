@@ -8,6 +8,8 @@ Finished work, newest first. Open work is in TODO.md.
 - **Equip notes.** "Turned on" only when it really was; a note when the running preview has that mod turned off for now; correct wording when several mods outrank it.
 - **Plainer text.** Empty gallery states and the preview item list no longer carry instructions; the hint moved to the item tooltip.
 - **Moved Penumbra mod folder** is noticed within a minute (the outdated-picture check used the old one until reload).
+- **Ring, bracelet and glove crops.** In those tabs a card zooms to the hand wearing the ring (it used to show the middle of the body and miss it), and to both hands and forearms for gloves and bracelets.
+- **Only your own stars on cards.** Glamourer favorites no longer get a pale star or count for the Favorites filter; a card's tooltip still says when an item is starred in Glamourer.
 
 ## v0.7.0 (2026-12-10)
 

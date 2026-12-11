@@ -29,11 +29,9 @@ internal sealed class GalleryCard
     /// <summary> Starred as a favorite in the gallery. </summary>
     public bool Starred { get; set; }
 
-    /// <summary> An item of this card is starred in Glamourer. </summary>
+    /// <summary> An item of this card is starred in Glamourer (only mentioned in the card's tooltip). </summary>
     public bool GlamourerFavorite { get; set; }
 
-    public bool Favorite
-        => Starred || GlamourerFavorite;
 
     /// <summary> What the gallery's own favorites remember it by: the mod, or the mod and slot for one piece. </summary>
     public string StarKey

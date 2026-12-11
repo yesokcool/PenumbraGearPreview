@@ -4,7 +4,7 @@ Hover a gear mod in Penumbra and see it on your character right away. Nothing is
 
 ## Install
 
-Needs Penumbra. Glamourer is optional (for Equip and its favorites).
+Needs Penumbra. Glamourer is optional (for Equip).
 
 1. `/xlsettings` → **Experimental** → **Custom Plugin Repositories**
 2. Add `https://github.com/yesokcool/PenumbraGearPreview/releases/latest/download/repo.json`, tick it, **Save and Close**

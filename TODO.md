@@ -21,6 +21,18 @@ Minor findings from the code reviews. None of them breaks anything you'd notice 
   picture when it's taken (and make them for old pictures in the background), use it for cards up to that width, and
   the full picture only for bigger cards and the tooltip.
 
+- [ ] **Weapons never show in the gallery pictures.**
+  The Main hand and Off hand tabs show pictures without the weapon: the Try On character keeps it sheathed, and an
+  earlier test that drew it (`TryonCharaView.ToggleDrawWeapon`) changed the stance but the modded weapon still didn't
+  render. Needs testing in game with the Try On window open: does even an unmodded weapon render, and does the
+  "only show the mod's gear" option or the plugin's own unequip step hide it?
+
+- [ ] **Slot crops are measured on one character.**
+  The gallery's zoom to a slot (`GalleryWindow.Zones`) uses fixed spots in the picture, measured on one character. On a
+  much shorter or taller race (Lalafell, Roegadyn) rings and gloves may sit elsewhere in the picture. Fix: when a
+  picture is taken, record where the hands, head and feet are on it (bone positions projected through the Try On
+  camera) and crop from those.
+
 ## Noticed while fixing
 
 - [ ] **Zoom isn't noticed if the Try On view was already zoomed when the plugin loaded.**

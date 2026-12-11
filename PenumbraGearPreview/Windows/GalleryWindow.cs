@@ -38,18 +38,22 @@ internal sealed class GalleryWindow : Window
     private const uint CardBackHover = 0xFF3C3530;
     private const uint PictureBack   = 0xFF1C1816;
 
-    /// <summary> Part of the full-body picture each slot zooms to: (vertical centre, height), as fractions of the picture height. </summary>
-    private static readonly Dictionary<GearSlot, (float Center, float Height)> Zones = new()
+    /// <summary>
+    /// Part of the full-body picture each slot zooms to: centre (X across, Y down) and height, as fractions of the picture.
+    /// Measured on the pictures (576×960, character facing the camera). Rings go on the character's right hand, which is
+    /// on the picture's left; gloves and bracelets need both hands and the forearms.
+    /// </summary>
+    private static readonly Dictionary<GearSlot, (float X, float Y, float Height)> Zones = new()
     {
-        [GearSlot.Head]   = (0.17f, 0.26f),
-        [GearSlot.Ears]   = (0.17f, 0.20f),
-        [GearSlot.Neck]   = (0.24f, 0.22f),
-        [GearSlot.Body]   = (0.41f, 0.44f),
-        [GearSlot.Hands]  = (0.52f, 0.36f),
-        [GearSlot.Wrists] = (0.52f, 0.32f),
-        [GearSlot.Finger] = (0.55f, 0.28f),
-        [GearSlot.Legs]   = (0.64f, 0.56f),
-        [GearSlot.Feet]   = (0.84f, 0.36f),
+        [GearSlot.Head]   = (0.50f, 0.17f, 0.26f),
+        [GearSlot.Ears]   = (0.50f, 0.17f, 0.20f),
+        [GearSlot.Neck]   = (0.50f, 0.24f, 0.22f),
+        [GearSlot.Body]   = (0.50f, 0.41f, 0.44f),
+        [GearSlot.Hands]  = (0.47f, 0.50f, 0.46f),
+        [GearSlot.Wrists] = (0.47f, 0.45f, 0.50f),
+        [GearSlot.Finger] = (0.245f, 0.535f, 0.17f),
+        [GearSlot.Legs]   = (0.50f, 0.64f, 0.56f),
+        [GearSlot.Feet]   = (0.50f, 0.84f, 0.36f),
     };
 
     private static readonly GearSlot[] SlotOrder =
@@ -169,7 +173,7 @@ internal sealed class GalleryWindow : Window
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Only your favorites and items starred in Glamourer.");
+            ImGui.SetTooltip("Only your favorites.");
 
         ImGui.SameLine();
         var enabledOnly = config.GalleryEnabledOnly;
@@ -299,7 +303,7 @@ internal sealed class GalleryWindow : Window
         if (text.Length > 0)
             cards = cards.Where(c => c.SearchText.Contains(text, StringComparison.Ordinal));
         if (config.GalleryFavoritesOnly)
-            cards = cards.Where(c => c.Favorite);
+            cards = cards.Where(c => c.Starred);
         if (config.GalleryEnabledOnly)
             cards = cards.Where(c => gallery.StandingOf(c).Enabled);
         if (config.GalleryWithPicturesOnly)
@@ -478,9 +482,8 @@ internal sealed class GalleryWindow : Window
         // Badges.
         var standing = gallery.StandingOf(card);
         var outdated = gallery.OutdatedReason(card, standing);
-        // The star: gold when starred here, pale gold when only starred in Glamourer, grey while hovering an unstarred card.
+        // The star: gold when starred, grey while hovering an unstarred card (Glamourer's own stars aren't shown here).
         var starColor = card.Starred ? Gold
-            : card.GlamourerFavorite ? GlamourerGold
             : hovered                ? DimFaint
                                        : (Vector4?)null;
         if (starColor is { } color)
@@ -549,8 +552,8 @@ internal sealed class GalleryWindow : Window
             cropH = cropW * box.Y / box.X;
         }
 
-        var x0 = (width - cropW) / 2;
-        var y0 = Math.Clamp(zone.Center * height - cropH / 2, 0, Math.Max(0, height - cropH));
+        var x0 = Math.Clamp(zone.X * width - cropW / 2, 0, Math.Max(0, width - cropW));
+        var y0 = Math.Clamp(zone.Y * height - cropH / 2, 0, Math.Max(0, height - cropH));
         return (boxMin, boxMax, new Vector2(x0 / width, y0 / height), new Vector2((x0 + cropW) / width, (y0 + cropH) / height));
     }
 
