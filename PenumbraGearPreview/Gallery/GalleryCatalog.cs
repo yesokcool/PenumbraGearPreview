@@ -26,8 +26,18 @@ internal sealed class GalleryCard
     /// <summary> The picture shown for this card, if the gallery has one. </summary>
     public GalleryShot? Shot { get; set; }
 
+    /// <summary> Starred as a favorite in the gallery. </summary>
+    public bool Starred { get; set; }
+
     /// <summary> An item of this card is starred in Glamourer. </summary>
-    public bool Favorite { get; set; }
+    public bool GlamourerFavorite { get; set; }
+
+    public bool Favorite
+        => Starred || GlamourerFavorite;
+
+    /// <summary> What the gallery's own favorites remember it by: the mod, or the mod and slot for one piece. </summary>
+    public string StarKey
+        => Slot is { } slot ? $"{Directory}|{slot}" : Directory;
 }
 
 /// <summary> How a mod stands in the collection, outside previews. </summary>
@@ -62,6 +72,8 @@ internal sealed class GalleryCatalog
     private readonly GalleryStore       store;
     private readonly GlamourerFavorites favorites;
     private readonly GalleryCapture     capture;
+    private readonly Configuration      config;
+    private readonly HashSet<string>    stars;
 
     private IReadOnlyList<ModGear>? builtFrom;
     private int                     builtStoreVersion = -1;
@@ -73,7 +85,7 @@ internal sealed class GalleryCatalog
     private readonly Dictionary<string, (DateTime Checked, DateTime Stamp)> stamps = new(StringComparer.OrdinalIgnoreCase);
 
     public GalleryCatalog(ModCatalog catalog, PenumbraIpc ipc, PreviewController controller, GalleryStore store,
-        GlamourerFavorites favorites, GalleryCapture capture)
+        GlamourerFavorites favorites, GalleryCapture capture, Configuration config)
     {
         this.catalog    = catalog;
         this.ipc        = ipc;
@@ -81,6 +93,8 @@ internal sealed class GalleryCatalog
         this.store      = store;
         this.favorites  = favorites;
         this.capture    = capture;
+        this.config     = config;
+        stars           = new HashSet<string>(config.GalleryFavorites, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary> Whole-mod cards, one per gear mod. </summary>
@@ -88,6 +102,32 @@ internal sealed class GalleryCatalog
 
     /// <summary> Cards per slot. </summary>
     public Dictionary<GearSlot, List<GalleryCard>> SlotCards { get; private set; } = [];
+
+    /// <summary>
+    /// The Favorites tab: every starred card (whole mods and pieces), and the pieces with an item starred in Glamourer
+    /// (not whole mods for those, which would show the same item twice).
+    /// </summary>
+    public List<GalleryCard> FavoriteCards { get; private set; } = [];
+
+    /// <summary> Star a card as a favorite, or take its star off. Saved straight away. </summary>
+    public void SetStarred(GalleryCard card, bool starred)
+    {
+        if (starred ? !stars.Add(card.StarKey) : !stars.Remove(card.StarKey))
+            return;
+
+        // Every card with the same key (the list may have been rebuilt since this one was drawn).
+        foreach (var other in ModCards.Concat(SlotCards.Values.SelectMany(l => l)).Where(c => c.StarKey.Equals(card.StarKey, StringComparison.OrdinalIgnoreCase)))
+            other.Starred = starred;
+        card.Starred = starred;
+
+        config.GalleryFavorites = stars.Order(StringComparer.OrdinalIgnoreCase).ToList();
+        config.Save();
+        CollectFavorites();
+        ++Version;
+    }
+
+    private void CollectFavorites()
+        => FavoriteCards = ModCards.Where(c => c.Starred).Concat(SlotCards.Values.SelectMany(l => l).Where(c => c.Favorite)).ToList();
 
     /// <summary> Bumped whenever the cards are rebuilt or their pictures / favorites change. </summary>
     public int Version { get; private set; }
@@ -117,10 +157,12 @@ internal sealed class GalleryCatalog
             builtFavoritesVersion = favorites.Version;
             foreach (var card in ModCards.Concat(SlotCards.Values.SelectMany(l => l)))
             {
-                card.Shot     = PickShot(card);
-                card.Favorite = card.Items.Any(i => favorites.Items.Contains(i.ItemId));
+                card.Shot              = PickShot(card);
+                card.GlamourerFavorite = card.Items.Any(i => favorites.Items.Contains(i.ItemId));
+                card.Starred           = stars.Contains(card.StarKey);
             }
 
+            CollectFavorites();
             ++Version;
         }
 

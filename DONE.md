@@ -2,6 +2,10 @@
 
 Finished work, newest first. Open work is in TODO.md.
 
+## v0.7.0 (2026-12-10)
+
+- **Favorites in the gallery.** Click the star on a card (or right-click → Add to favorites) to star a whole mod or one piece; a Favorites tab lists them, plus the pieces starred in Glamourer. Stars are saved in the plugin's settings.
+
 ## v0.6.0 (2026-12-10)
 
 - **Gallery cards disappeared after scrolling.** Once the gallery was scrolled more than about a screen, no cards were drawn: they were placed a whole scroll-height above the view. Cards are now placed by screen position, and the pictures a screen above and below start loading early.

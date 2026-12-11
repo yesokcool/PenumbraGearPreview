@@ -31,6 +31,8 @@ internal sealed class GalleryWindow : Window
     private static readonly Vector4 Caution = new(0.95f, 0.85f, 0.35f, 1f);
     private static readonly Vector4 Good    = new(0.55f, 0.85f, 0.55f, 1f);
     private static readonly Vector4 Gold    = new(1.00f, 0.82f, 0.25f, 1f);
+    private static readonly Vector4 GlamourerGold = new(0.80f, 0.70f, 0.45f, 0.85f);
+    private static readonly Vector4 DimFaint      = new(0.65f, 0.65f, 0.65f, 0.55f);
 
     private const uint CardBack      = 0xFF2A2522;
     private const uint CardBackHover = 0xFF3C3530;
@@ -67,6 +69,7 @@ internal sealed class GalleryWindow : Window
 
     private string    search = string.Empty;
     private GearSlot? tab;
+    private bool      favoritesTab;
     private SortOrder sort = SortOrder.ModName;
 
     private List<GalleryCard> view = [];
@@ -75,13 +78,18 @@ internal sealed class GalleryWindow : Window
     /// <summary> Where the window was last drawn, in screen pixels (for the self-test's snapshots). </summary>
     internal static (Vector2 Pos, Vector2 Size) LastWindowRect;
 
-    /// <summary> For the self-test: switch tab (null = whole mods) and search. </summary>
-    internal void SetView(GearSlot? slot, string text)
+    /// <summary> For the self-test: switch tab (null = whole mods, or the favorites) and search. </summary>
+    internal void SetView(GearSlot? slot, string text, bool favorites = false)
     {
-        tab    = slot;
-        search = text;
+        tab          = favorites ? null : slot;
+        favoritesTab = favorites;
+        search       = text;
         tabRequested = true;
     }
+
+    /// <summary> For the self-test: the cards the grid shows now. </summary>
+    internal IReadOnlyList<GalleryCard> ViewCards
+        => view;
 
     private bool tabRequested;
 
@@ -144,7 +152,7 @@ internal sealed class GalleryWindow : Window
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Only items you starred as favorites in Glamourer.");
+            ImGui.SetTooltip("Only your favorites and items starred in Glamourer.");
 
         ImGui.SameLine();
         var enabledOnly = config.GalleryEnabledOnly;
@@ -211,11 +219,27 @@ internal sealed class GalleryWindow : Window
         if (!ImGui.BeginTabBar("##slots"))
             return;
 
-        var flags = tabRequested && tab == null ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+        var flags = tabRequested && tab == null && !favoritesTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
         if (ImGui.BeginTabItem($"Whole mods ({gallery.ModCards.Count})###tabMods", flags))
         {
             if (!tabRequested)
-                tab = null;
+            {
+                tab          = null;
+                favoritesTab = false;
+            }
+
+            ImGui.EndTabItem();
+        }
+
+        flags = tabRequested && favoritesTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+        if (ImGui.BeginTabItem($"Favorites ({gallery.FavoriteCards.Count})###tabFavorites", flags))
+        {
+            if (!tabRequested)
+            {
+                tab          = null;
+                favoritesTab = true;
+            }
+
             ImGui.EndTabItem();
         }
 
@@ -224,11 +248,15 @@ internal sealed class GalleryWindow : Window
             if (!gallery.SlotCards.TryGetValue(slot, out var cards) || cards.Count == 0)
                 continue;
 
-            flags = tabRequested && tab == slot ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+            flags = tabRequested && tab == slot && !favoritesTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
             if (ImGui.BeginTabItem($"{SlotName(slot)} ({cards.Count})###tab{slot}", flags))
             {
                 if (!tabRequested)
-                    tab = slot;
+                {
+                    tab          = slot;
+                    favoritesTab = false;
+                }
+
                 ImGui.EndTabItem();
             }
         }
@@ -240,14 +268,14 @@ internal sealed class GalleryWindow : Window
     /// <summary> The cards to show: the tab's, filtered and sorted. Rebuilt only when something it depends on changed. </summary>
     private void UpdateView()
     {
-        var key = $"{tab}|{search}|{config.GalleryFavoritesOnly}|{config.GalleryEnabledOnly}|{config.GalleryWithPicturesOnly}|{sort}|{gallery.Version}";
+        var key = $"{tab}|{favoritesTab}|{search}|{config.GalleryFavoritesOnly}|{config.GalleryEnabledOnly}|{config.GalleryWithPicturesOnly}|{sort}|{gallery.Version}";
         if (key == viewKey)
             return;
 
         viewKey = key;
-        IEnumerable<GalleryCard> cards = tab is { } slot
-            ? gallery.SlotCards.GetValueOrDefault(slot) ?? []
-            : gallery.ModCards;
+        IEnumerable<GalleryCard> cards = favoritesTab ? gallery.FavoriteCards
+            : tab is { } slot                         ? gallery.SlotCards.GetValueOrDefault(slot) ?? []
+                                                        : gallery.ModCards;
 
         var text = search.Trim().ToLowerInvariant();
         if (text.Length > 0)
@@ -329,9 +357,9 @@ internal sealed class GalleryWindow : Window
 
         if (view.Count == 0)
         {
-            ImGui.TextColored(Dim, gallery.ModCards.Count == 0
-                ? "No gear mods found. Is Penumbra loaded?"
-                : "Nothing matches. Try another tab or turn a filter off.");
+            ImGui.TextColored(Dim, gallery.ModCards.Count == 0                 ? "No gear mods found. Is Penumbra loaded?"
+                : favoritesTab && gallery.FavoriteCards.Count == 0 ? "No favorites yet."
+                                                                     : "Nothing matches. Try another tab or turn a filter off.");
             return;
         }
 
@@ -385,8 +413,16 @@ internal sealed class GalleryWindow : Window
         using var id = new IdScope($"{card.Directory}|{card.Slot}|{card.Main.ItemId}");
         ImGui.InvisibleButton("##card", new Vector2(cardW, cardH));
         var hovered = ImGui.IsItemHovered();
+        var star    = StarRect(pos);
+        var onStar  = hovered && ImGui.IsMouseHoveringRect(star.Min, star.Max);
         if (ImGui.IsItemClicked(ImGuiMouseButton.Left))
-            Preview(card);
+        {
+            if (onStar)
+                gallery.SetStarred(card, !card.Starred);
+            else
+                Preview(card);
+        }
+
         DrawContextMenu(card);
 
         drawList.AddRectFilled(pos, pos + new Vector2(cardW, cardH), hovered ? CardBackHover : CardBack, 6 * scale);
@@ -416,11 +452,18 @@ internal sealed class GalleryWindow : Window
         // Badges.
         var standing = gallery.StandingOf(card);
         var outdated = gallery.OutdatedReason(card, standing);
-        var corner   = picMin + new Vector2(5, 5) * scale;
-        if (card.Favorite)
-            Badge(drawList, ref corner, FontAwesomeIcon.Star, Gold, true);
+        // The star: gold when starred here, pale gold when only starred in Glamourer, grey while hovering an unstarred card.
+        var starColor = card.Starred ? Gold
+            : card.GlamourerFavorite ? GlamourerGold
+            : hovered                ? DimFaint
+                                       : (Vector4?)null;
+        if (starColor is { } color)
+        {
+            var corner0 = star.Min;
+            Badge(drawList, ref corner0, FontAwesomeIcon.Star, onStar && !card.Starred ? Gold : color, true);
+        }
 
-        corner = new Vector2(picMax.X - 5 * scale, picMin.Y + 5 * scale);
+        var corner = new Vector2(picMax.X - 5 * scale, picMin.Y + 5 * scale);
         if (standing.Known && !standing.Enabled)
             TextBadge(drawList, ref corner, "OFF", Dim);
         else if (standing.OverriddenBy.Count > 0)
@@ -441,8 +484,20 @@ internal sealed class GalleryWindow : Window
         drawList.AddText(new Vector2(textX, lineY), standing.Known && !standing.Enabled ? 0xFFB0B0B0 : 0xFFFFFFFF, Ellipsize(line1, textW));
         drawList.AddText(new Vector2(textX, lineY + ImGui.GetTextLineHeight()), 0xFF9A9A9A, Ellipsize(line2, textW));
 
-        if (hovered)
+        if (onStar)
+            ImGui.SetTooltip(card.Starred ? "Remove from favorites" : "Add to favorites");
+        else if (hovered)
             DrawTooltip(card, standing, outdated, wrap);
+    }
+
+    /// <summary> Where a card's star sits (its top-left corner), so a click there stars the card instead of previewing it. </summary>
+    private static (Vector2 Min, Vector2 Max) StarRect(Vector2 cardPos)
+    {
+        ImGui.PushFont(UiBuilder.IconFont);
+        var size = ImGui.CalcTextSize(FontAwesomeIcon.Star.ToIconString());
+        ImGui.PopFont();
+        var min = cardPos + new Vector2(5, 5) * ImGuiHelpers.GlobalScale;
+        return (min, min + size + new Vector2(4, 3) * ImGuiHelpers.GlobalScale * 2);
     }
 
     /// <summary> Where to draw a picture in the box, and which part of it: the slot's zone, or the whole picture fitted in. </summary>
@@ -526,8 +581,10 @@ internal sealed class GalleryWindow : Window
             ImGui.TextColored(Caution, $"Same priority as {string.Join(", ", standing.Ties.Take(5))}: either may show in game.");
         if (standing.Beats.Count > 0)
             ImGui.TextColored(Dim, $"Wins over: {string.Join(", ", standing.Beats.Take(5))}{(standing.Beats.Count > 5 ? $" +{standing.Beats.Count - 5} more" : "")}");
-        if (card.Favorite)
-            ImGui.TextColored(Gold, "Starred in Glamourer.");
+        if (card.Starred)
+            ImGui.TextColored(Gold, "In your favorites.");
+        if (card.GlamourerFavorite)
+            ImGui.TextColored(GlamourerGold, "Starred in Glamourer.");
 
         ImGui.Spacing();
         if (card.Shot is { } shot)
@@ -575,6 +632,8 @@ internal sealed class GalleryWindow : Window
             Preview(card);
         if (wear.Available && !capture.Scanning && ImGui.Selectable("Equip"))
             Plugin.Chat.Print(wear.Wear(card), "Gear Preview");
+        if (ImGui.Selectable(card.Starred ? "Remove from favorites" : "Add to favorites"))
+            gallery.SetStarred(card, !card.Starred);
         if (ImGui.Selectable("Take a new picture"))
         {
             capture.RequestRetake(card.Directory);

@@ -55,7 +55,7 @@ public sealed class Plugin : IDalamudPlugin
         var configDir = PluginInterface.ConfigDirectory.FullName;
         galleryStore   = new GalleryStore(configDir);
         galleryCapture = new GalleryCapture(controller, catalog, ipc, galleryStore, config);
-        galleryCatalog = new GalleryCatalog(catalog, ipc, controller, galleryStore, new GlamourerFavorites(configDir), galleryCapture);
+        galleryCatalog = new GalleryCatalog(catalog, ipc, controller, galleryStore, new GlamourerFavorites(configDir), galleryCapture, config);
 
         previewWindow = new PreviewWindow(controller, galleryCapture, config, () => configWindow!.IsOpen = true, ShowGallery);
         configWindow  = new ConfigWindow(config, ipc, tracker, controller, ShowPreviewWindow, ShowGallery);

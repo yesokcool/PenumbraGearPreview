@@ -342,10 +342,10 @@ internal sealed class SelfTest
                 break;
             case "galleryview":
             {
-                // galleryview SLOT|mods [SEARCH]: switch the gallery's tab and search.
+                // galleryview SLOT|mods|favorites [SEARCH]: switch the gallery's tab and search.
                 var parts = arg.Split(' ', 2);
                 GearSlot? slot = Enum.TryParse<GearSlot>(parts[0], true, out var s) ? s : null;
-                galleryWindow.SetView(slot, parts.Length > 1 ? parts[1] : string.Empty);
+                galleryWindow.SetView(slot, parts.Length > 1 ? parts[1] : string.Empty, parts[0].Equals("favorites", StringComparison.OrdinalIgnoreCase));
                 galleryWindow.IsOpen = true;
                 Wait(10);
                 break;
@@ -409,6 +409,37 @@ internal sealed class SelfTest
                 Log($"  penumbra turn-on, missing mod: {(own is { } c ? ipc.SetModEnabled(c.Id, "__gear_preview_missing__", "__gear_preview_missing__", true).ToString() : "no collection")}");
                 break;
             }
+            case "startest":
+            {
+                // startest TEXT: star the first starMod whose name contains TEXT and one of its pieces, check that they're in the
+                // favorites and saved, then put both back as they were. PASS/FAIL.
+                gallery.Refresh();
+                var starMod = gallery.ModCards.FirstOrDefault(c => c.ModName.Contains(arg, StringComparison.OrdinalIgnoreCase));
+                if (starMod == null)
+                {
+                    Log("  no such starMod");
+                    break;
+                }
+
+                var piece = gallery.SlotCards.Values.SelectMany(l => l).First(c => c.Directory == starMod.Directory);
+                var starBefore = (Mod: starMod.Starred, Piece: piece.Starred, Count: gallery.FavoriteCards.Count);
+                gallery.SetStarred(starMod, true);
+                gallery.SetStarred(piece, true);
+                var listed = gallery.FavoriteCards.Contains(starMod) && gallery.FavoriteCards.Contains(piece);
+                var saved  = config.GalleryFavorites.Contains(starMod.StarKey) && config.GalleryFavorites.Contains(piece.StarKey);
+                gallery.Refresh();
+                var kept   = starMod.Starred && piece.Starred;
+                gallery.SetStarred(starMod, false);
+                gallery.SetStarred(piece, false);
+                var gone   = !starMod.Starred && !gallery.FavoriteCards.Contains(starMod) && !config.GalleryFavorites.Contains(piece.StarKey);
+                gallery.SetStarred(starMod, starBefore.Mod);
+                gallery.SetStarred(piece, starBefore.Piece);
+                var ok = listed && saved && kept && gone && gallery.FavoriteCards.Count == starBefore.Count;
+                Log($"  {(ok ? "PASS" : "FAIL")}: {starMod.ModName} + {piece.Slot} piece ({piece.Main.Name}) | listed {listed} | saved {saved} | kept after refresh {kept}"
+                  + $" | removed {gone} | favorites {starBefore.Count} -> {gallery.FavoriteCards.Count} (put back)");
+                if (ok) ++passed; else ++failed;
+                break;
+            }
             case "wearitems":
             {
                 // wearitems TEXT: what Equip would put on for the first mod whose name contains TEXT (whole-mod card and slot cards). Changes nothing.
@@ -456,9 +487,10 @@ internal sealed class SelfTest
                 gallery.Refresh(forceSettings: true);
                 Log($"  {gallery.ModCards.Count} gear mods, {store.Count} pictures of {store.ModCount} mods, collection {gallery.CollectionName}");
                 Log($"  slots: {string.Join(", ", gallery.SlotCards.Select(kv => $"{kv.Key}={kv.Value.Count}"))}");
-                var favorites = gallery.ModCards.Count(card => card.Favorite);
+                var favorites = $"{gallery.FavoriteCards.Count} cards ({gallery.FavoriteCards.Count(c => c.Starred)} starred here,"
+                  + $" {gallery.FavoriteCards.Count(c => c.GlamourerFavorite)} with a Glamourer star)";
                 var standings = gallery.ModCards.Select(card => (card, standing: gallery.StandingOf(card))).ToList();
-                Log($"  favorites: {favorites} mods | on: {standings.Count(x => x.standing.Enabled)} | overridden: {standings.Count(x => x.standing.OverriddenBy.Count > 0)}"
+                Log($"  favorites: {favorites} | on: {standings.Count(x => x.standing.Enabled)} | overridden: {standings.Count(x => x.standing.OverriddenBy.Count > 0)}"
                   + $" | ties: {standings.Count(x => x.standing.Ties.Count > 0)}");
                 foreach (var (card, standing) in standings.Where(x => x.standing.Enabled && x.standing.OverriddenBy.Count > 0).Take(6))
                     Log($"    {card.ModName} (priority {standing.Priority}) overridden by {string.Join(", ", standing.OverriddenBy.Select(o => $"{o.Name} ({o.Priority})"))}");

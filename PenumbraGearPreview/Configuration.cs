@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Dalamud.Configuration;
 
 namespace PenumbraGearPreview;
@@ -76,6 +77,9 @@ public sealed class Configuration : IPluginConfiguration
     public float GalleryCardWidth { get; set; } = 150f;
 
     public bool GalleryFavoritesOnly { get; set; }
+
+    /// <summary> Gallery cards starred as favorites: a mod's directory for a whole mod, "directory|slot" for one piece. </summary>
+    public List<string> GalleryFavorites { get; set; } = [];
 
     public bool GalleryEnabledOnly { get; set; }
 
