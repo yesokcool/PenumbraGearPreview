@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.Tasks;
 using PenumbraGearPreview.Preview;
 
 namespace PenumbraGearPreview.Gallery;
@@ -148,30 +149,62 @@ internal sealed class GalleryStore
             Remove(shot);
     }
 
-    /// <summary> Framework tick: write the index a moment after the last change. </summary>
+    /// <summary> Framework tick: write the index a moment after the last change, in the background. </summary>
     public void Update()
     {
         if (dirty && DateTime.UtcNow - dirtySince > TimeSpan.FromSeconds(1))
-            Save();
+            Save(wait: false);
     }
 
-    public void Save()
+    /// <summary> The index being written in the background, if any. </summary>
+    private Task? writing;
+
+    /// <summary>
+    /// Write the index. The list is turned into text here (it's only changed on this thread); the file is written in the
+    /// background unless <paramref name="wait"/> (when the plugin unloads). One write at a time, so an older list can't
+    /// land after a newer one.
+    /// </summary>
+    public void Save(bool wait = true)
     {
+        if (writing is { IsCompleted: false })
+        {
+            if (!wait)
+                return;
+
+            writing.Wait();
+        }
+
         if (!dirty)
             return;
 
         dirty = false;
+        string json;
         try
         {
             var file = new IndexFile { Shots = byMod.Values.SelectMany(l => l).OrderBy(s => s.ModName, StringComparer.OrdinalIgnoreCase).ToList() };
-            var tmp  = indexPath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(file, JsonOptions));
-            File.Move(tmp, indexPath, true);
+            json = JsonSerializer.Serialize(file, JsonOptions);
         }
         catch (Exception ex)
         {
             Plugin.Log.Warning(ex, "Could not save the gallery index.");
+            return;
         }
+
+        writing = Task.Run(() =>
+        {
+            try
+            {
+                var tmp = indexPath + ".tmp";
+                File.WriteAllText(tmp, json);
+                File.Move(tmp, indexPath, true);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.Warning(ex, "Could not save the gallery index.");
+            }
+        });
+        if (wait)
+            writing.Wait();
     }
 
     private void Load()

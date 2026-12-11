@@ -75,6 +75,15 @@ internal sealed class GalleryWindow : Window
     private List<GalleryCard> view = [];
     private string            viewKey = string.Empty;
 
+    // The listed mods without a picture, for "Take missing pictures" (see DrawPictureBar).
+    private List<(string Directory, string ModName)> missing = [];
+    private int                                      skipped;
+    private (string ViewKey, int StoreVersion)        missingFor;
+    private DateTime                                 missingCounted;
+
+    // Card names cut to fit, by text, width and font size (measuring them every frame was most of a card's drawing).
+    private readonly Dictionary<(string Text, int Width, float Font), string> ellipsized = [];
+
     /// <summary> Where the window was last drawn, in screen pixels (for the self-test's snapshots). </summary>
     internal static (Vector2 Pos, Vector2 Size) LastWindowRect;
 
@@ -330,10 +339,18 @@ internal sealed class GalleryWindow : Window
             return;
         }
 
-        var withoutPicture = view.Where(c => store.ShotsFor(c.Directory).Count == 0).Select(c => (c.Directory, c.ModName))
-            .DistinctBy(m => m.Directory, StringComparer.OrdinalIgnoreCase).ToList();
-        var missing = withoutPicture.Where(m => capture.SkipReason(m.Directory) == null).ToList();
-        var skipped = withoutPicture.Count - missing.Count;
+        // Counted again only when the list or the pictures change, or once a second (mods can be marked as skipped).
+        var now = DateTime.UtcNow;
+        if (missingFor != (viewKey, store.Version) || now - missingCounted > TimeSpan.FromSeconds(1))
+        {
+            var withoutPicture = view.Where(c => store.ShotsFor(c.Directory).Count == 0).Select(c => (c.Directory, c.ModName))
+                .DistinctBy(m => m.Directory, StringComparer.OrdinalIgnoreCase).ToList();
+            missing        = withoutPicture.Where(m => capture.SkipReason(m.Directory) == null).ToList();
+            skipped        = withoutPicture.Count - missing.Count;
+            missingFor     = (viewKey, store.Version);
+            missingCounted = now;
+        }
+
         ImGui.BeginDisabled(missing.Count == 0);
         if (ImGui.Button($"Take missing pictures ({missing.Count})"))
             capture.StartScan(missing);
@@ -686,8 +703,19 @@ internal sealed class GalleryWindow : Window
             _                 => slot.ToString(),
         };
 
-    /// <summary> Cut text to fit a width, ending in an ellipsis. </summary>
-    private static string Ellipsize(string text, float width)
+    /// <summary> Cut text to fit a width, ending in an ellipsis. Remembered, since the same names are drawn every frame. </summary>
+    private string Ellipsize(string text, float width)
+    {
+        var key = (text, (int)width, ImGui.GetFontSize());
+        if (ellipsized.TryGetValue(key, out var cut))
+            return cut;
+
+        if (ellipsized.Count > 5000)
+            ellipsized.Clear();
+        return ellipsized[key] = Cut(text, width);
+    }
+
+    private static string Cut(string text, float width)
     {
         if (ImGui.CalcTextSize(text).X <= width)
             return text;

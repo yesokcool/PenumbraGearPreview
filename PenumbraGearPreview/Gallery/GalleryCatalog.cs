@@ -84,6 +84,11 @@ internal sealed class GalleryCatalog
     private readonly Dictionary<(string, GearSlot?), ModStanding> standings = [];
     private readonly Dictionary<string, (DateTime Checked, DateTime Stamp)> stamps = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary> How many mod folders may still be read this frame (see <see cref="OutdatedReason"/>). </summary>
+    private int stampBudget;
+
+    private const int StampChecksPerFrame = 2;
+
     public GalleryCatalog(ModCatalog catalog, PenumbraIpc ipc, PreviewController controller, GalleryStore store,
         GlamourerFavorites favorites, GalleryCapture capture, Configuration config)
     {
@@ -139,6 +144,7 @@ internal sealed class GalleryCatalog
     /// <summary> Rebuild what changed. Cheap when nothing did; call it every frame the gallery is drawn. </summary>
     public void Refresh(bool forceSettings = false)
     {
+        stampBudget = StampChecksPerFrame;
         if (!ipc.Available)
             return;
 
@@ -290,16 +296,23 @@ internal sealed class GalleryCatalog
     }
 
     /// <summary> Why the card's picture may no longer match the mod (null if it still does). Checks the mod's files now and then. </summary>
-    public string? OutdatedReason(GalleryCard card, ModStanding standing)
+    public string? OutdatedReason(GalleryCard card, ModStanding standing, bool checkNow = false)
     {
         if (card.Shot is not { } shot)
             return null;
 
-        var now = DateTime.UtcNow;
-        if (!stamps.TryGetValue(card.Directory, out var stamp) || now - stamp.Checked > TimeSpan.FromSeconds(60))
+        // Reading a mod's folder is a disk access: only a couple per frame, so opening the gallery (or every visible card
+        // expiring in the same minute) doesn't stall one frame. Until a card's turn comes, its last result (or none) stands.
+        var now   = DateTime.UtcNow;
+        var known = stamps.TryGetValue(card.Directory, out var stamp);
+        if ((!known || now - stamp.Checked > TimeSpan.FromSeconds(60)) && (checkNow || stampBudget > 0))
+        {
+            --stampBudget;
             stamps[card.Directory] = stamp = (now, capture.ModStamp(card.Directory));
+            known = true;
+        }
 
-        if (stamp.Stamp != DateTime.MinValue && stamp.Stamp != shot.ModStampUtc)
+        if (known && stamp.Stamp != DateTime.MinValue && stamp.Stamp != shot.ModStampUtc)
             return "The mod changed since this picture was taken.";
         // Only against the user's own choices: a mod they never set up has none to differ from. Pictures from before
         // options were recorded in full (no options saved) can't be compared either.

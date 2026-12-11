@@ -409,6 +409,44 @@ internal sealed class SelfTest
                 Log($"  penumbra turn-on, missing mod: {(own is { } c ? ipc.SetModEnabled(c.Id, "__gear_preview_missing__", "__gear_preview_missing__", true).ToString() : "no collection")}");
                 break;
             }
+            case "perf":
+            {
+                // perf: time the heavy work (reading every mod's items, the gallery's cards, settings, file checks). Changes nothing
+                // but caches, which rebuild by themselves.
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                double Lap() { var ms = sw.Elapsed.TotalMilliseconds; sw.Restart(); return ms; }
+                catalog.Invalidate();
+                catalog.Refresh(false);
+                var tList = Lap();
+                var all = catalog.AllGear();
+                var tGear = Lap();
+                var index = catalog.ModsByItemKey();
+                var tIndex = Lap();
+                var tContent = catalog.TimeContentCheck();
+                Lap();
+                foreach (var g in all.Take(30))
+                    catalog.GetGear(g.Directory, g.Name);
+                var tOne = Lap() / Math.Max(1, Math.Min(30, all.Count));
+                var clash = catalog.ModsChangingAny(catalog.Mods.Select(m => m.Directory), all.FirstOrDefault()?.ItemKeys ?? []);
+                var tClash = Lap();
+                gallery.Refresh(forceSettings: true);
+                var tCards = Lap();
+                var cards = gallery.ModCards.Concat(gallery.SlotCards.Values.SelectMany(l => l)).ToList();
+                foreach (var card in cards)
+                    gallery.StandingOf(card);
+                var tStand = Lap();
+                var own = ipc.GetCollectionForObject(0);
+                var userSettings = own is { } c ? ipc.GetUserModSettings(c.Id) : null;
+                var tSettings = Lap();
+                foreach (var card in gallery.ModCards.Take(20))
+                    capture.ModStamp(card.Directory);
+                var tStamp = Lap() / Math.Max(1, Math.Min(20, gallery.ModCards.Count));
+                Log($"  {catalog.Mods.Count} mods, {all.Count} gear mods, {index.Count} item keys, {cards.Count} cards, {userSettings?.Count ?? 0} settings");
+                Log($"  ms: mod list {tList:0.0} | all gear {tGear:0.0} | item index {tIndex:0.0} | content check {tContent:0.0} | one mod {tOne:0.00}"
+                  + $" | clashes {tClash:0.0} ({clash.Count}) | gallery cards {tCards:0.0} | standings {tStand:0.0} | user settings {tSettings:0.0}"
+                  + $" | file check per mod {tStamp:0.00}");
+                break;
+            }
             case "startest":
             {
                 // startest TEXT: star the first starMod whose name contains TEXT and one of its pieces, check that they're in the
@@ -496,7 +534,7 @@ internal sealed class SelfTest
                 foreach (var (card, standing) in standings.Where(x => x.standing.Enabled && x.standing.OverriddenBy.Count > 0).Take(6))
                     Log($"    {card.ModName} (priority {standing.Priority}) overridden by {string.Join(", ", standing.OverriddenBy.Select(o => $"{o.Name} ({o.Priority})"))}");
                 var outdated = gallery.ModCards.Where(card => card.Shot != null)
-                    .Select(card => gallery.OutdatedReason(card, gallery.StandingOf(card)) ?? "up to date")
+                    .Select(card => gallery.OutdatedReason(card, gallery.StandingOf(card), checkNow: true) ?? "up to date")
                     .GroupBy(reason => reason).Select(g => $"{g.Count()} {g.Key}");
                 Log($"  pictures: {string.Join(" | ", outdated)}");
                 break;
@@ -510,7 +548,7 @@ internal sealed class SelfTest
                     if (card != null)
                     {
                         var standing = gallery.StandingOf(card);
-                        Log($"  own settings: {standing.HasSettings}, options \"{standing.Options}\" | outdated: {gallery.OutdatedReason(card, standing) ?? "no"}");
+                        Log($"  own settings: {standing.HasSettings}, options \"{standing.Options}\" | outdated: {gallery.OutdatedReason(card, standing, checkNow: true) ?? "no"}");
                     }
 
                     foreach (var shot in store.ShotsFor(infoMod.Directory))

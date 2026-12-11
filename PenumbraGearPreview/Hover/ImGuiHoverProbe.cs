@@ -26,6 +26,9 @@ internal sealed unsafe class ImGuiHoverProbe
     private readonly Dictionary<uint, int> resolved = new();
     private int catalogGeneration = -1;
 
+    private nint lastRoot;
+    private int  lastRootRead;
+
     public ImGuiHoverProbe(ModCatalog catalog)
         => this.catalog = catalog;
 
@@ -55,8 +58,15 @@ internal sealed unsafe class ImGuiHoverProbe
             return null;
         }
 
+        // The name is read again only when the mouse moves to another window (or now and then: titles can change),
+        // not every frame.
         var root = window.RootWindow;
-        HoveredRootWindow = root.IsNull ? string.Empty : ReadName(root.Name);
+        if ((nint)root.Handle != lastRoot || ctx.FrameCount - lastRootRead > 60)
+        {
+            lastRoot          = (nint)root.Handle;
+            lastRootRead      = ctx.FrameCount;
+            HoveredRootWindow = root.IsNull ? string.Empty : ReadName(root.Name);
+        }
         if (!HoveredRootWindow.Contains("Penumbra", StringComparison.OrdinalIgnoreCase))
             return null;
 

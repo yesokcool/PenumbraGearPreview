@@ -64,8 +64,10 @@ internal sealed class ModCatalog
     public ModCatalog(PenumbraIpc ipc)
     {
         this.ipc            =  ipc;
-        ipc.ModListChanged += Invalidate;
+        ipc.ModListChanged      += Invalidate;
         ipc.PenumbraInitialized += Invalidate;
+        // Let go of Penumbra's objects and types when it unloads.
+        ipc.PenumbraDisposed    += Invalidate;
     }
 
     /// <summary> Bumped every time the mod list is reloaded. </summary>
@@ -78,6 +80,7 @@ internal sealed class ModCatalog
         allChanged = null;
         allGear    = null;
         modsByKey  = null;
+        Accessors.Clear();
     }
 
     /// <summary> Penumbra reloaded its mods: the live view and everything built from it are stale. </summary>
@@ -256,6 +259,16 @@ internal sealed class ModCatalog
             DropView();
             return true;
         }
+    }
+
+    /// <summary> For the self-test: how long the every-few-seconds content check takes, in milliseconds. </summary>
+    internal double TimeContentCheck()
+    {
+        var sw    = System.Diagnostics.Stopwatch.StartNew();
+        var fresh = ipc.GetAllChangedItems();
+        if (fresh != null)
+            ContentSignature(fresh);
+        return sw.Elapsed.TotalMilliseconds;
     }
 
     /// <summary> A hash of which items every listed mod changes. </summary>
@@ -451,15 +464,19 @@ internal sealed class ModCatalog
 
     private const BindingFlags MemberFlags = BindingFlags.Public | BindingFlags.Instance;
 
+    /// <summary>
+    /// How to read each member of Penumbra's types, found once per type and name: looking members up by name was most of
+    /// the time spent reading every mod's items. Cleared when Penumbra reloads, so its old types can be unloaded.
+    /// </summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Type, string Name), Func<object, object?>?> Accessors = new();
+
     private static object? Member(object obj, string name)
     {
-        var type = obj.GetType();
-        if (type.GetField(name, MemberFlags) is { } field)
-            return field.GetValue(obj);
-        if (type.GetProperty(name, MemberFlags) is { } prop && prop.GetIndexParameters().Length == 0)
-            return prop.GetValue(obj);
-
-        return null;
+        var getter = Accessors.GetOrAdd((obj.GetType(), name), static key =>
+            key.Type.GetField(key.Name, MemberFlags) is { } field ? field.GetValue
+          : key.Type.GetProperty(key.Name, MemberFlags) is { } prop && prop.GetIndexParameters().Length == 0 ? prop.GetValue
+          : null);
+        return getter?.Invoke(obj);
     }
 
     /// <summary> Unwraps Penumbra's small id structs (ItemId, IconId, ...) down to their number. </summary>

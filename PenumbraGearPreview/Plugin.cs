@@ -140,8 +140,15 @@ public sealed class Plugin : IDalamudPlugin
         controller.RequestEnd();
     }
 
+    /// <summary> A frame's work slower than this is written to the trace log, with what took the time. </summary>
+    private const double SlowFrameMs = 40;
+
+    private readonly System.Diagnostics.Stopwatch updateWatch = new();
+    private readonly System.Diagnostics.Stopwatch drawWatch   = new();
+
     private void OnFrameworkUpdate(IFramework framework)
     {
+        updateWatch.Restart();
         try
         {
             controller.Update();
@@ -151,6 +158,7 @@ public sealed class Plugin : IDalamudPlugin
             Log.Error(ex, "Gear Preview update failed.");
         }
 
+        var preview = updateWatch.Elapsed.TotalMilliseconds;
         try
         {
             galleryCapture.Update();
@@ -160,6 +168,7 @@ public sealed class Plugin : IDalamudPlugin
             Log.Error(ex, "Gear Preview gallery update failed.");
         }
 
+        var gallery = updateWatch.Elapsed.TotalMilliseconds - preview;
         try
         {
             selfTest.Update();
@@ -168,10 +177,15 @@ public sealed class Plugin : IDalamudPlugin
         {
             Log.Error(ex, "Gear Preview self-test failed.");
         }
+
+        var total = updateWatch.Elapsed.TotalMilliseconds;
+        if (total > SlowFrameMs)
+            Trace.Write($"Slow update: {total:0} ms (preview {preview:0}, gallery {gallery:0}, self-test {total - preview - gallery:0}).");
     }
 
     private void Draw()
     {
+        drawWatch.Restart();
         try
         {
             tracker.Draw();
@@ -180,6 +194,8 @@ public sealed class Plugin : IDalamudPlugin
         {
             Log.Error(ex, "Gear Preview hover tracking failed.");
         }
+
+        var hover = drawWatch.Elapsed.TotalMilliseconds;
 
         // The preview window follows the preview: it opens when one starts and closes when it ends.
         var active = controller.IsActive;
@@ -201,5 +217,10 @@ public sealed class Plugin : IDalamudPlugin
         {
             Log.Error(ex, "Gear Preview self-test snapshot failed.");
         }
+
+        var total = drawWatch.Elapsed.TotalMilliseconds;
+        if (total > SlowFrameMs)
+            Trace.Write($"Slow drawing: {total:0} ms (hover {hover:0}, windows {total - hover:0}"
+              + $"{(galleryWindow.IsOpen ? ", gallery open" : "")}{(previewWindow.IsOpen ? ", preview open" : "")}).");
     }
 }
